@@ -22,6 +22,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
+      # Renders the app's router setup commands for dns_tests/test_openwrt.py.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 26
 
       - name: Install test dependencies
         run: cd tests/; make install_test_dependencies
