@@ -58,11 +58,14 @@ import { useLoadPasskeysOnce } from "@/hooks/useLoadPasskeysOnce";
 import { checkForAppUpdate } from "@/lib/swUpdate"
 import { ApiErrorBoundary } from "@/components/errors/ApiErrorBoundary";
 import { RouterErrorBoundary } from "@/components/errors/RouterErrorBoundary";
+import AccountDataLoadErrorBanner from "@/components/errors/AccountDataLoadErrorBanner";
 import { useApiEventHandler } from "@/api/eventHandler";
 import { toast } from "sonner";
 import { authToasts } from "@/lib/authToasts";
 import { subscribe, dispatch, type AppEvent } from '@/lib/eventBus';
 import { PageActionsProvider } from '@/lib/pageActions';
+import { fetchAccount, fetchProfiles } from '@/lib/accountData';
+import { errorStatus, isTransientError } from '@/lib/apiRetry';
 
 // Desktop layout sizing constants
 const DESKTOP_CONTENT_BASE_WIDTH = 1200;
@@ -189,8 +192,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
 // Treats 401/404 from an API call as a session-expiry signal.
 function isAuthExpiryError(error: unknown): boolean {
-  const err = error as Record<string, unknown>;
-  const status = (err?.response as Record<string, unknown>)?.status ?? err?.status;
+  const status = errorStatus(error);
   return status === 401 || status === 404;
 }
 
@@ -201,16 +203,16 @@ function isAuthExpiryError(error: unknown): boolean {
 function revalidateAccountAndProfiles() {
   const epoch = useAppStore.getState().authEpoch;
   void Promise.allSettled([
-    api.Client.accountsApi.apiV1AccountsCurrentGet(),
-    api.Client.profilesApi.apiV1ProfilesGet(),
+    fetchAccount(),
+    fetchProfiles(),
   ]).then(([accountResult, profilesResult]) => {
     const { setAccount, setProfiles, restoreActiveProfile, authEpoch } = useAppStore.getState();
     if (authEpoch !== epoch) return;
     if (accountResult.status === 'fulfilled') {
-      setAccount(accountResult.value.data as ModelAccount);
+      setAccount(accountResult.value);
     }
     if (profilesResult.status === 'fulfilled') {
-      const profiles = profilesResult.value.data as ModelProfile[];
+      const profiles = profilesResult.value;
       setProfiles(profiles);
       restoreActiveProfile(profiles);
     }
@@ -227,8 +229,15 @@ function revalidateAccountAndProfiles() {
   });
 }
 
+// Deferred so the toaster is mounted when a loader runs before the first render.
+function showRateLimitToast() {
+  if (typeof window === 'undefined') return;
+  setTimeout(() => toast.error('Too many requests. Some features may be temporarily unavailable.'), 100);
+}
+
 // Loader for protected routes that need both account and profiles data
 async function rootLoader() {
+  const epoch = useAppStore.getState().authEpoch;
   try {
     // Check if user is authenticated before making API calls
     const authToken = localStorage.getItem(AUTH_KEY);
@@ -250,62 +259,47 @@ async function rootLoader() {
       }
     }
 
-    // Use allSettled so a partial failure (e.g. /profiles returning 403 in a
-    // cut-off state — inactive or pending_delete — where /accounts/current is
-    // still allowlisted by the server's subscription guard) does not collapse
-    // the whole loader. Without this, the AccountInfoCard on /account-preferences
-    // would lose `account.email` (the modDNS ID) and render an empty value.
-    const [accountResult, profilesResult] = await Promise.allSettled([
-      api.Client.accountsApi.apiV1AccountsCurrentGet(),
-      api.Client.profilesApi.apiV1ProfilesGet(),
-    ]);
+    // allSettled: one failed request must not take the other's data down with it.
+    const [accountResult, profilesResult] = await Promise.allSettled([fetchAccount(), fetchProfiles()]);
 
-    // Account is the load-bearing fetch — if it fails, fall through to the
-    // shared catch handler so 401/404/429 are surfaced exactly as before.
-    if (accountResult.status === 'rejected') {
-      throw accountResult.reason;
+    for (const result of [accountResult, profilesResult]) {
+      if (result.status === 'rejected' && isAuthExpiryError(result.reason)) throw result.reason;
     }
+    const rateLimited = [accountResult, profilesResult].some(
+      (result) => result.status === 'rejected' && errorStatus(result.reason) === 429,
+    );
+    for (const result of [accountResult, profilesResult]) {
+      if (result.status === 'rejected' && errorStatus(result.reason) !== 429) {
+        console.error('Root loader request failed:', result.reason);
+      }
+    }
+    if (rateLimited) showRateLimitToast();
 
-    const account = accountResult.value.data as ModelAccount;
-    // Profiles is best-effort: a non-200 (e.g. 403 in PD) leaves the user with
-    // an empty profile list rather than a broken account-preferences screen.
-    const profiles: ModelProfile[] = profilesResult.status === 'fulfilled'
-      ? (profilesResult.value.data as ModelProfile[])
-      : [];
+    // A failed request keeps what is already held; with nothing held, the page reports the
+    // failure instead of passing it off as an empty account.
+    const held = useAppStore.getState();
+    const account = accountResult.status === 'fulfilled' ? accountResult.value : held.account;
+    const profiles = profilesResult.status === 'fulfilled' ? profilesResult.value : held.profiles;
 
-    // This will run on the client, so we can update the store here:
     if (typeof window !== "undefined") {
-      const { setAccount, setProfiles, restoreActiveProfile } = useAppStore.getState();
+      const { setAccount, setAccountLoadFailed, setProfiles, setProfilesLoadFailed, restoreActiveProfile, authEpoch } = useAppStore.getState();
+      if (authEpoch !== epoch) return { account: null, profiles: [] };
       setAccount(account);
+      if (account === null) setAccountLoadFailed(true);
       setProfiles(profiles);
-      // Restore the previously selected profile or set the first one
+      if (profilesResult.status === 'rejected' && profiles.length === 0) setProfilesLoadFailed(true);
       restoreActiveProfile(profiles);
     }
 
-    return {
-      account,
-      profiles,
-    };
+    return { account, profiles };
   } catch (error: unknown) {
-
-
-
-
     if (error instanceof Response) throw error;
-    const err = error as Record<string, unknown>;
-    const status = (err?.response as Record<string, unknown>)?.status ?? err?.status ;
-    if (status === 401 || status === 404) {
+    if (isAuthExpiryError(error)) {
       // Dispatch a unified session expired event; AuthProvider subscriber performs cleanup + toast
       if (typeof window !== 'undefined') {
         dispatch({ type: 'auth/sessionExpired' });
       }
       throw redirect('/login');
-    }
-    if (status === 429) {
-      if (typeof window !== 'undefined') {
-        setTimeout(() => toast.error('Too many requests. Some features may be temporarily unavailable.'), 100);
-      }
-      return { account: null, profiles: [] };
     }
     console.error('Root loader error (unhandled):', error);
     return { account: null, profiles: [] };
@@ -316,10 +310,10 @@ async function rootLoader() {
 // session is reported by the profiles request that always runs alongside, so only once.
 function loadAccountIntoStore(): Promise<void> {
   const epoch = useAppStore.getState().authEpoch;
-  return api.Client.accountsApi.apiV1AccountsCurrentGet()
-    .then((res) => {
+  return fetchAccount()
+    .then((account) => {
       const { setAccount, authEpoch } = useAppStore.getState();
-      if (authEpoch === epoch) setAccount(res.data as ModelAccount);
+      if (authEpoch === epoch) setAccount(account);
     })
     .catch(() => undefined);
 }
@@ -327,6 +321,7 @@ function loadAccountIntoStore(): Promise<void> {
 // Like rootLoader, but the account is best-effort: the page renders from profiles, and the account
 // is loaded only for app-wide UI such as the passkey banner, never blocking a warm navigation.
 async function accountOptionalLoader() {
+  const epoch = useAppStore.getState().authEpoch;
   try {
     // Check if user is authenticated before making API calls
     const authToken = localStorage.getItem(AUTH_KEY);
@@ -335,7 +330,6 @@ async function accountOptionalLoader() {
       throw redirect("/login");
     }
 
-    const epoch = useAppStore.getState().authEpoch;
     const accountLoaded = typeof window !== "undefined" && !useAppStore.getState().account
       ? loadAccountIntoStore()
       : Promise.resolve();
@@ -345,11 +339,10 @@ async function accountOptionalLoader() {
     if (typeof window !== "undefined") {
       const cached = useAppStore.getState();
       if (cached.profiles.length > 0) {
-        void api.Client.profilesApi.apiV1ProfilesGet()
-          .then((res) => {
+        void fetchProfiles()
+          .then((fresh) => {
             const { setProfiles, restoreActiveProfile, authEpoch } = useAppStore.getState();
             if (authEpoch !== epoch) return;
-            const fresh = res.data as ModelProfile[];
             setProfiles(fresh);
             restoreActiveProfile(fresh);
           })
@@ -358,10 +351,7 @@ async function accountOptionalLoader() {
       }
     }
 
-    const [profilesRes] = await Promise.all([api.Client.profilesApi.apiV1ProfilesGet(), accountLoaded]);
-
-    // Save to Zustand store
-    const profiles = profilesRes.data as ModelProfile[];
+    const [profiles] = await Promise.all([fetchProfiles(), accountLoaded]);
 
     // This will run on the client, so we can update the store here:
     if (typeof window !== "undefined") {
@@ -378,21 +368,18 @@ async function accountOptionalLoader() {
     };
   } catch (error: unknown) {
     if (error instanceof Response) throw error;
-    const err = error as Record<string, unknown>;
-    const status = (err?.response as Record<string, unknown>)?.status ?? err?.status ;
-    if (status === 401 || status === 404) {
+    if (isAuthExpiryError(error)) {
       if (typeof window !== 'undefined') {
         dispatch({ type: 'auth/sessionExpired' });
       }
       throw redirect('/login');
     }
-    if (status === 429) {
-      if (typeof window !== 'undefined') {
-        setTimeout(() => toast.error('Too many requests. Some features may be temporarily unavailable.'), 100);
-      }
-      return { account: null, profiles: [] };
+    // Only the profile request reaches here; this path runs with no profiles held.
+    if (errorStatus(error) === 429) showRateLimitToast();
+    else console.error('Profiles loader error (unhandled):', error);
+    if (typeof window !== 'undefined' && useAppStore.getState().authEpoch === epoch) {
+      useAppStore.getState().setProfilesLoadFailed(true);
     }
-    console.error('Profiles loader error (unhandled):', error);
     return { account: null, profiles: [] };
   }
 }
@@ -435,16 +422,28 @@ function AccountCutoffGuard() {
   const location = useLocation();
   const navigate = useNavigate();
 
+  // Settled once a definite answer arrives; a transient failure is asked again at the next navigation.
+  const subscriptionLookup = useRef<'idle' | 'pending' | 'settled'>('idle');
+
   useEffect(() => {
-    if (subscriptionStatus !== null) return;
+    if (subscriptionStatus !== null || subscriptionLookup.current !== 'idle') return;
+    subscriptionLookup.current = 'pending';
+    const epoch = useAppStore.getState().authEpoch;
     api.Client.subscriptionApi.apiV1SubGet()
       .then(res => {
+        // An answer for a session that has since ended is dropped; the new session asks again.
+        if (useAppStore.getState().authEpoch !== epoch) {
+          subscriptionLookup.current = 'idle';
+          return;
+        }
+        subscriptionLookup.current = 'settled';
         setSubscriptionStatus(res.data.status ?? null);
         setSubscriptionType(res.data.type ?? null);
         setSubscriptionDeletionScheduled(!!res.data.deletion_scheduled_at);
       })
-      .catch(() => { }); // no subscription = no restriction
-  }, [subscriptionStatus, setSubscriptionStatus, setSubscriptionType, setSubscriptionDeletionScheduled]);
+      // No subscription = no restriction.
+      .catch((e) => { subscriptionLookup.current = isTransientError(e) ? 'idle' : 'settled'; });
+  }, [subscriptionStatus, location.pathname, setSubscriptionStatus, setSubscriptionType, setSubscriptionDeletionScheduled]);
 
   useEffect(() => {
     if (isCutOff && location.pathname !== '/account-preferences') {
@@ -609,8 +608,15 @@ function ProtectedLayout() {
               connectionStatusRestoreDisabled={isCutOff}
               onRestoreConnectionStatus={() => setConnectionStatusVisible(true)}
             />
+            {/* Inside the measured header stack so the content offset makes room for it. */}
+            <AccountDataLoadErrorBanner />
           </div>
         </div>}
+        {!isDesktop && location.pathname === '/home' && (
+          <div className="w-full px-4 pt-4 sm:px-6">
+            <AccountDataLoadErrorBanner />
+          </div>
+        )}
 
         <div
           data-testid="app-content"
@@ -840,4 +846,4 @@ function App() {
 
 export default App;
 // eslint-disable-next-line react-refresh/only-export-components
-export { useAuth, AuthContext, RootIndexRedirect, routePreload, rootLoader, accountOptionalLoader };
+export { useAuth, AuthContext, RootIndexRedirect, routePreload, rootLoader, accountOptionalLoader, AccountCutoffGuard };
