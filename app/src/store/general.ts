@@ -18,9 +18,15 @@ interface AppState {
   setActiveProfile: (profile: ModelProfile | null) => void;
   profiles: ModelProfile[];
   setProfiles: (profiles: ModelProfile[]) => void;
+  // The profile list could not be loaded and none is held; distinguishes that from an account without profiles.
+  profilesLoadFailed: boolean;
+  setProfilesLoadFailed: (failed: boolean) => void;
   restoreActiveProfile: (profiles: ModelProfile[]) => void;
   account: ModelAccount | null;
   setAccount: (account: ModelAccount | null) => void;
+  // The account could not be loaded and none is held.
+  accountLoadFailed: boolean;
+  setAccountLoadFailed: (failed: boolean) => void;
   rightPanelOpen: boolean;
   setRightPanelOpen: (isOpen: boolean) => void;
   connectionStatusVisible: boolean;
@@ -92,7 +98,9 @@ const accountState = {
   activeProfile: null,
   activeProfileId: null,
   profiles: [],
+  profilesLoadFailed: false,
   account: null,
+  accountLoadFailed: false,
   passkeys: [],
   passkeyBannerDismissedKey: null,
   legacyBackupCodesBannerDismissed: false,
@@ -117,7 +125,9 @@ export const useAppStore = create<AppState>()(
             : s.profiles,
         }));
       },
-      setProfiles: (profiles) => set({ profiles }),
+      // A stored list is a loaded list, so it also ends any earlier load failure.
+      setProfiles: (profiles) => set({ profiles, profilesLoadFailed: false }),
+      setProfilesLoadFailed: (failed) => set({ profilesLoadFailed: failed }),
       restoreActiveProfile: (profiles) => {
         const currentId = get().activeProfile?.id ?? get().activeProfileId;
         if (currentId && profiles.length > 0) {
@@ -133,7 +143,8 @@ export const useAppStore = create<AppState>()(
           set({ activeProfile: profiles[0], activeProfileId: profiles[0].id });
         }
       },
-      setAccount: (account) => set({ account }),
+      setAccount: (account) => set(account ? { account, accountLoadFailed: false } : { account }),
+      setAccountLoadFailed: (failed) => set({ accountLoadFailed: failed }),
       rightPanelOpen: false,
       setRightPanelOpen: (isOpen) => set({ rightPanelOpen: isOpen }),
       connectionStatusVisible: true,
