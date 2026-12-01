@@ -73,8 +73,9 @@ updates:
   # ones move with the direct dependency that requires them. Version-update
   # groups (keep the go-core and go-webauthn patterns in sync in every
   # group that lists them):
-  # - go-core: DNS stack and MongoDB driver, one PR per dependency (patch
-  #   included), so each gets its own proxy benchmarks or migration review.
+  # - go-core: DNS stack, MongoDB driver and Redis client, one PR per
+  #   dependency (patch included), so each gets its own proxy benchmarks or
+  #   migration review.
   #   Dependabot evaluates `group-by` groups after plain ones, so go-patch and
   #   go-minor exclude the go-core patterns explicitly.
   # - go-webauthn: go-webauthn and descope/virtualwebauthn (minor and patch)
@@ -148,6 +149,7 @@ updates:
           - "github.com/miekg/dns"
           - "github.com/quic-go/*"
           - "go.mongodb.org/mongo-driver*"
+          - "github.com/redis/go-redis*"
         update-types: ["minor", "patch"]
         group-by: dependency-name
       go-webauthn:
@@ -162,6 +164,7 @@ updates:
           - "github.com/miekg/dns"
           - "github.com/quic-go/*"
           - "go.mongodb.org/mongo-driver*"
+          - "github.com/redis/go-redis*"
           - "github.com/go-webauthn/*"
           - "github.com/descope/virtualwebauthn"
       go-minor:
@@ -172,6 +175,7 @@ updates:
           - "github.com/miekg/dns"
           - "github.com/quic-go/*"
           - "go.mongodb.org/mongo-driver*"
+          - "github.com/redis/go-redis*"
           - "github.com/go-webauthn/*"
           - "github.com/descope/virtualwebauthn"
 
