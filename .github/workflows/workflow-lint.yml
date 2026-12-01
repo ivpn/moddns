@@ -93,8 +93,8 @@ jobs:
         run: |
           set -euo pipefail
           base_url="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}"
-          curl -sSLO "${base_url}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          curl -sSLO "${base_url}/actionlint_${ACTIONLINT_VERSION}_checksums.txt"
+          curl -fsSLO --retry 3 --retry-all-errors "${base_url}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSLO --retry 3 --retry-all-errors "${base_url}/actionlint_${ACTIONLINT_VERSION}_checksums.txt"
           sha256sum --check --ignore-missing "actionlint_${ACTIONLINT_VERSION}_checksums.txt"
           tar -xzf "actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" actionlint
 
