@@ -71,21 +71,27 @@ updates:
   #
   # Version updates cover direct dependencies only (the default); indirect
   # ones move with the direct dependency that requires them. Version-update
-  # groups (keep the go-core patterns in sync in all three):
-  # - go-core: DNS stack and MongoDB driver, one PR per dependency (patch
-  #   included), so each gets its own proxy benchmarks or migration review.
+  # groups (keep the go-core and go-webauthn patterns in sync in every
+  # group that lists them):
+  # - go-core: DNS stack, MongoDB driver and Redis client, one PR per
+  #   dependency (patch included), so each gets its own proxy benchmarks or
+  #   migration review.
   #   Dependabot evaluates `group-by` groups after plain ones, so go-patch and
   #   go-minor exclude the go-core patterns explicitly.
+  # - go-webauthn: go-webauthn and descope/virtualwebauthn (minor and patch)
+  #   in one PR. virtualwebauthn v1.0.4+ requires go-webauthn >= v0.15, so a
+  #   virtualwebauthn bump in go-patch would otherwise pull go-webauthn along
+  #   unreviewed. go-patch and go-minor exclude these patterns too.
   # - go-patch: every other patch bump, one weekly PR.
   # - go-minor: every other minor bump, one PR per dependency. For v0 modules
   #   Dependabot counts 0.x -> 0.y as minor, and those often break the API.
   # `cooldown` waits a week before proposing a new release; security updates
   # are not delayed.
   #
-  # Security-update groups: the DNS stack (as in go-core), the MongoDB driver
-  # and Fiber each get their own PR across every module using them; everything
-  # else shares go-deps. Security groups ignore `group-by`, so go-deps excludes
-  # the others by pattern (keep the two lists in sync).
+  # Security-update groups: the DNS stack (as in go-core), the MongoDB driver,
+  # Fiber and WebAuthn each get their own PR across every module using them;
+  # everything else shares go-deps. Security groups ignore `group-by`, so
+  # go-deps excludes the others by pattern (keep the two lists in sync).
   # Security updates also bump vulnerable indirect dependencies: `allow`
   # dependency-type is not applied to them, and no group rule can tell direct
   # from indirect.
@@ -100,7 +106,8 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 10
+    # One weekly run opens a PR per go-core and go-minor dependency.
+    open-pull-requests-limit: 20
     commit-message:
       prefix: "chore"
       include: "scope"
@@ -120,6 +127,11 @@ updates:
       go-fiber:
         applies-to: security-updates
         patterns: ["github.com/gofiber/fiber*"]
+      go-webauthn-security:
+        applies-to: security-updates
+        patterns:
+          - "github.com/go-webauthn/*"
+          - "github.com/descope/virtualwebauthn"
       go-deps:
         applies-to: security-updates
         patterns: ["*"]
@@ -129,14 +141,22 @@ updates:
           - "github.com/quic-go/*"
           - "go.mongodb.org/mongo-driver*"
           - "github.com/gofiber/fiber*"
+          - "github.com/go-webauthn/*"
+          - "github.com/descope/virtualwebauthn"
       go-core:
         patterns:
           - "github.com/AdguardTeam/*"
           - "github.com/miekg/dns"
           - "github.com/quic-go/*"
           - "go.mongodb.org/mongo-driver*"
+          - "github.com/redis/go-redis*"
         update-types: ["minor", "patch"]
         group-by: dependency-name
+      go-webauthn:
+        patterns:
+          - "github.com/go-webauthn/*"
+          - "github.com/descope/virtualwebauthn"
+        update-types: ["minor", "patch"]
       go-patch:
         update-types: ["patch"]
         exclude-patterns:
@@ -144,6 +164,9 @@ updates:
           - "github.com/miekg/dns"
           - "github.com/quic-go/*"
           - "go.mongodb.org/mongo-driver*"
+          - "github.com/redis/go-redis*"
+          - "github.com/go-webauthn/*"
+          - "github.com/descope/virtualwebauthn"
       go-minor:
         update-types: ["minor"]
         group-by: dependency-name
@@ -152,6 +175,9 @@ updates:
           - "github.com/miekg/dns"
           - "github.com/quic-go/*"
           - "go.mongodb.org/mongo-driver*"
+          - "github.com/redis/go-redis*"
+          - "github.com/go-webauthn/*"
+          - "github.com/descope/virtualwebauthn"
 
   # --- Frontend (npm) ------------------------------------------------------
   # Version-update groups (npm-patch excludes the family patterns; keep them in
