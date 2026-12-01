@@ -21,10 +21,10 @@ jobs:
     steps:
       - name: Checkout code
         # Credentials are kept: semantic-release pushes the release commit and tag.
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
 
@@ -76,7 +76,7 @@ jobs:
         run: podman push ${{ secrets.REGISTRY_NAME }}/${DNS_CHECK_IMAGE}:${{ steps.get_docker_tag.outputs.tag }}
 
       - name: Trigger workflow in dns-deployment repository
-        uses: peter-evans/repository-dispatch@ff45666b9427631e3450c54a1bcbee4d9ff4d7c0 # v3
+        uses: peter-evans/repository-dispatch@ff45666b9427631e3450c54a1bcbee4d9ff4d7c0 # v3.0.0
         with:
           token: ${{ secrets.PAT }}
           repository: ivpn/dns-deployment
