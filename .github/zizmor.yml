@@ -7,13 +7,6 @@
 # discussing it with the team first.
 
 rules:
-  adhoc-packages:
-    ignore:
-      # release_staging.yml:32 installs the semantic-release plugins without
-      # a lockfile. Accepted until the release toolchain is pinned; remove
-      # this entry with that change.
-      - release_staging.yml:32
-
   cache-poisoning:
     ignore:
       # setup-go/setup-node's built-in caching flagged as a release-cache
@@ -23,14 +16,6 @@ rules:
       # nothing a poisoned cache entry could get published from.
       - go.yml
       - frontend.yml
-
-  artipacked:
-    ignore:
-      # release_staging.yml:22 (job `staging_release`, step "Checkout code"):
-      # semantic-release commits the version bump and changelog back to the
-      # branch, which requires the checkout credential to persist so it can
-      # push. `persist-credentials: false` here would break the release.
-      - release_staging.yml:22
 
   unpinned-uses:
     config:
