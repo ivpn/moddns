@@ -394,6 +394,12 @@ export interface ModelBlocklist {
      */
     'category'?: string;
     /**
+     * When the list\'s content last changed; absent until it is known.
+     * @type {string}
+     * @memberof ModelBlocklist
+     */
+    'content_changed_at'?: string;
+    /**
      * default blocklist is enabled when profile is created
      * @type {boolean}
      * @memberof ModelBlocklist
@@ -453,6 +459,18 @@ export interface ModelBlocklist {
      * @memberof ModelBlocklist
      */
     'source_url'?: string;
+    /**
+     * True when the content has not changed for longer than stale_after_days.
+     * @type {boolean}
+     * @memberof ModelBlocklist
+     */
+    'stale'?: boolean;
+    /**
+     * Days the content may stay unchanged before the list is marked stale.
+     * @type {number}
+     * @memberof ModelBlocklist
+     */
+    'stale_after_days'?: number;
     /**
      * 
      * @type {Array<string>}
