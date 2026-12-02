@@ -36,6 +36,7 @@ import LimitedAccessBanner from "@/components/LimitedAccessBanner";
 import PasskeyVerificationBanner from "@/components/PasskeyVerificationBanner";
 import LegacyBackupCodesBanner from "@/components/LegacyBackupCodesBanner";
 import BetaEndingBanner from "@/components/BetaEndingBanner";
+import StaleBlocklistsBanner from "@/components/StaleBlocklistsBanner";
 import { formatDistanceToNow, parseISO } from "date-fns";
 import { toast } from "sonner";
 import axios from "axios";
@@ -55,6 +56,12 @@ import {
     nativeVendorMatches,
     orderedNativeItems,
 } from "@/pages/blocklists/nativeGroup";
+import {
+    compareByContentUpdated,
+    contentUpdatedAt,
+    groupStaleInfo,
+    staleInfo,
+} from "@/pages/blocklists/staleness";
 import { Radar } from "lucide-react";
 import { getServiceLogoSrc } from "@/assets/services";
 import { useTheme } from "@/components/theme-provider";
@@ -100,7 +107,15 @@ const SORT_OPTIONS: Array<{ label: string; value: ApiV1BlocklistsGetSortByEnum }
 // eslint-disable-next-line react-refresh/only-export-components
 export const formatUpdatedRelative = (isoDate?: string): string => {
     if (!isoDate) return "";
-    const raw = formatDistanceToNow(parseISO(isoDate), { addSuffix: true });
+    const date = parseISO(isoDate);
+    // A server time slightly ahead of the client clock would read "in less than a minute".
+    if (date.getTime() > Date.now()) {
+        return "just now";
+    }
+    const raw = formatDistanceToNow(date, { addSuffix: true });
+    if (raw === "less than a minute ago") {
+        return "just now";
+    }
     if (raw.startsWith("about ")) {
         return `~${raw.slice(6)}`;
     }
@@ -369,6 +384,7 @@ export default function MainContentSection(): JSX.Element {
         ? nativeItems.filter((bl) => nativeVendorMatches([bl], searchValue))
         : nativeItems;
     const nativeStats = nativeSummary(nativeItems, enabledBlocklists);
+    const nativeStale = groupStaleInfo(nativeItems);
 
     useEffect(() => {
         if (nativeSearchNarrowed) setNativeExpanded(true);
@@ -408,13 +424,8 @@ export default function MainContentSection(): JSX.Element {
         return matchesSearch && matchesFilter;
     });
 
-    // Sort blocklists by last_modified (newest first) if "updated" is selected
     if (sortValue === ApiV1BlocklistsGetSortByEnum.Updated) {
-        filteredBlocklists = filteredBlocklists.slice().sort((a, b) => {
-            const aTime = a.last_modified ? new Date(a.last_modified).getTime() : 0;
-            const bTime = b.last_modified ? new Date(b.last_modified).getTime() : 0;
-            return bTime - aTime;
-        });
+        filteredBlocklists = filteredBlocklists.slice().sort(compareByContentUpdated);
     }
 
     // Toggle Listed Button: active if any filter is set (not "all") and there are filtered blocklists
@@ -486,317 +497,326 @@ export default function MainContentSection(): JSX.Element {
             <LimitedAccessBanner />
             <PasskeyVerificationBanner />
             <LegacyBackupCodesBanner />
+            <StaleBlocklistsBanner blocklists={blocklists} />
             <div title={isRestricted ? "Feature unavailable in limited access mode" : undefined} className={`w-full min-w-0${isRestricted ? ' cursor-not-allowed' : ''}`}>
-            <Tabs value={activeTab} onValueChange={setActiveTab} className={`w-full${isRestricted ? ' opacity-50 pointer-events-none' : ''}`}>
-                <div className="w-full border-b border-[var(--tailwind-colors-slate-700)]">
-                    <TabsList className="flex h-auto w-full sm:w-fit bg-transparent rounded-none gap-0 justify-start p-0 border-b-0 sm:min-w-max">
-                        <TabsTrigger value="blocklists" className={tabTriggerClassName}>
-                            Lists
-                        </TabsTrigger>
-                        <TabsTrigger value="security" className={tabTriggerClassName}>
-                            Security
-                        </TabsTrigger>
-                        <TabsTrigger value="categories" className={tabTriggerClassName}>
-                            Categories
-                        </TabsTrigger>
-                        <TabsTrigger value="services" className={tabTriggerClassName}>
-                            Services
-                        </TabsTrigger>
-                    </TabsList>
-                </div>
+                <Tabs value={activeTab} onValueChange={setActiveTab} className={`w-full${isRestricted ? ' opacity-50 pointer-events-none' : ''}`}>
+                    <div className="w-full border-b border-[var(--tailwind-colors-slate-700)]">
+                        <TabsList className="flex h-auto w-full sm:w-fit bg-transparent rounded-none gap-0 justify-start p-0 border-b-0 sm:min-w-max">
+                            <TabsTrigger value="blocklists" className={tabTriggerClassName}>
+                                Lists
+                            </TabsTrigger>
+                            <TabsTrigger value="security" className={tabTriggerClassName}>
+                                Security
+                            </TabsTrigger>
+                            <TabsTrigger value="categories" className={tabTriggerClassName}>
+                                Categories
+                            </TabsTrigger>
+                            <TabsTrigger value="services" className={tabTriggerClassName}>
+                                Services
+                            </TabsTrigger>
+                        </TabsList>
+                    </div>
 
-                <TabsContent value="blocklists" className="mt-4">
-                    <div className="flex flex-col w-full items-start gap-6">
-                        {/* Page Description */}
-                        <section className="w-full">
-                            <p className="text-[var(--tailwind-colors-slate-200)] text-base leading-6">
-                                Blocklists are collections of domains and IP addresses that help block trackers, ads, and malicious content. Enable general lists here and customise further with{" "}
-                                <a
-                                    role="link"
-                                    tabIndex={0}
-                                    className="!text-[var(--tailwind-colors-rdns-600)] underline cursor-pointer hover:!text-[var(--tailwind-colors-slate-50)] transition-colors"
-                                    onClick={() => setActiveTab("categories")}
-                                    onKeyDown={(e) => { if (e.key === "Enter") setActiveTab("categories"); }}
-                                >Categories</a>.
-                            </p>
-                        </section>
-
-                        {/* Alert Card */}
-                        {!blocklistsAlertDismissed && (
+                    <TabsContent value="blocklists" className="mt-4">
+                        <div className="flex flex-col w-full items-start gap-6">
+                            {/* Page Description */}
                             <section className="w-full">
-                                <AlertCard
-                                    description={
-                                        <>
-                                            <div>
-                                                Enabling several large blocklists may degrade your browsing experience. Start with one of our predefined lists that fits your protection needs:
-                                                <span className="inline-flex flex-wrap gap-2 ml-1 align-baseline">
-                                                    <span
-                                                        className="underline cursor-pointer"
-                                                        onClick={() => setFilterValue("basic")}
-                                                    >
-                                                        Basic
-                                                    </span>
-                                                    <span
-                                                        className="underline cursor-pointer"
-                                                        onClick={() => setFilterValue("comprehensive")}
-                                                    >
-                                                        Comprehensive
-                                                    </span>
-                                                    <span
-                                                        className="underline cursor-pointer"
-                                                        onClick={() => setFilterValue("restrictive")}
-                                                    >
-                                                        Restrictive
-                                                    </span>
-                                                </span>
-                                            </div>
-                                        </>
-                                    }
-                                    onClose={() => setBlocklistsAlertDismissed(true)}
-                                    className="w-full"
-                                />
+                                <p className="text-[var(--tailwind-colors-slate-200)] text-base leading-6">
+                                    Blocklists are collections of domains and IP addresses that help block trackers, ads, and malicious content. Enable general lists here and customise further with{" "}
+                                    <a
+                                        role="link"
+                                        tabIndex={0}
+                                        className="!text-[var(--tailwind-colors-rdns-600)] underline cursor-pointer hover:!text-[var(--tailwind-colors-slate-50)] transition-colors"
+                                        onClick={() => setActiveTab("categories")}
+                                        onKeyDown={(e) => { if (e.key === "Enter") setActiveTab("categories"); }}
+                                    >Categories</a>.
+                                </p>
                             </section>
-                        )}
 
-                        {/* Filters and Search (mobile-first layout similar to logs page) */}
-                        <section className="w-full flex flex-col gap-2.5">
-                            {/* Row 1: search + enable button (mobile). Desktop search handled in row 2 */}
-                            <div className="flex items-start gap-2 w-full md:hidden">
-                                <div className="relative flex-1 min-w-0">
-                                    <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--tailwind-colors-slate-400)]" />
-                                    <Input
-                                        className="h-11 min-h-11 pl-10 pr-3 py-2 !bg-[var(--shadcn-ui-app-background)] border-[var(--tailwind-colors-slate-700)] text-[var(--tailwind-colors-slate-200)] rounded-lg placeholder:text-[var(--tailwind-colors-slate-500)]"
-                                        placeholder="Search blocklists"
-                                        aria-label="Search blocklists"
-                                        value={searchValue}
-                                        onChange={e => setSearchValue(e.target.value)}
-                                        autoCapitalize="none"
-                                        spellCheck={false}
-                                        autoCorrect="off"
+                            {/* Alert Card */}
+                            {!blocklistsAlertDismissed && (
+                                <section className="w-full">
+                                    <AlertCard
+                                        description={
+                                            <>
+                                                <div>
+                                                    Enabling several large blocklists may degrade your browsing experience. Start with one of our predefined lists that fits your protection needs:
+                                                    <span className="inline-flex flex-wrap gap-2 ml-1 align-baseline">
+                                                        <span
+                                                            className="underline cursor-pointer"
+                                                            onClick={() => setFilterValue("basic")}
+                                                        >
+                                                            Basic
+                                                        </span>
+                                                        <span
+                                                            className="underline cursor-pointer"
+                                                            onClick={() => setFilterValue("comprehensive")}
+                                                        >
+                                                            Comprehensive
+                                                        </span>
+                                                        <span
+                                                            className="underline cursor-pointer"
+                                                            onClick={() => setFilterValue("restrictive")}
+                                                        >
+                                                            Restrictive
+                                                        </span>
+                                                    </span>
+                                                </div>
+                                            </>
+                                        }
+                                        onClose={() => setBlocklistsAlertDismissed(true)}
+                                        className="w-full"
                                     />
+                                </section>
+                            )}
+
+                            {/* Filters and Search (mobile-first layout similar to logs page) */}
+                            <section className="w-full flex flex-col gap-2.5">
+                                {/* Row 1: search + enable button (mobile). Desktop search handled in row 2 */}
+                                <div className="flex items-start gap-2 w-full md:hidden">
+                                    <div className="relative flex-1 min-w-0">
+                                        <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--tailwind-colors-slate-400)]" />
+                                        <Input
+                                            className="h-11 min-h-11 pl-10 pr-3 py-2 !bg-[var(--shadcn-ui-app-background)] border-[var(--tailwind-colors-slate-700)] text-[var(--tailwind-colors-slate-200)] rounded-lg placeholder:text-[var(--tailwind-colors-slate-500)]"
+                                            placeholder="Search blocklists"
+                                            aria-label="Search blocklists"
+                                            value={searchValue}
+                                            onChange={e => setSearchValue(e.target.value)}
+                                            autoCapitalize="none"
+                                            spellCheck={false}
+                                            autoCorrect="off"
+                                        />
+                                    </div>
+                                    <div className="flex-shrink-0">
+                                        <ToggleListedButton
+                                            active={toggleListedActive}
+                                            disableMode={allListedEnabled}
+                                            updating={updating === "all"}
+                                            restricted={isRestricted}
+                                            onClick={handleToggleListed}
+                                            sizeClassName="w-11 h-11 min-h-11"
+                                        />
+                                    </div>
                                 </div>
-                                <div className="flex-shrink-0">
-                                    <ToggleListedButton
-                                        active={toggleListedActive}
-                                        disableMode={allListedEnabled}
-                                        updating={updating === "all"}
-                                        restricted={isRestricted}
-                                        onClick={handleToggleListed}
-                                        sizeClassName="w-11 h-11 min-h-11"
-                                    />
-                                </div>
-                            </div>
-                            {/* Row 2: horizontal scroll filters line (mobile) / single row on desktop.
+                                {/* Row 2: horizontal scroll filters line (mobile) / single row on desktop.
                                 md:p-1/-m-1 keeps the 3px focus ring of the search input (and trailing
                                 icon button) inside the overflow-x-auto clip box without shifting layout. */}
-                            <div className="flex items-start gap-2 md:gap-3 w-full flex-wrap md:flex-nowrap overflow-visible md:overflow-x-auto no-scrollbar md:flex-row md:p-1 md:-m-1">
-                                {/* Desktop search (hidden on mobile second row) */}
-                                <div className="relative flex-1 min-w-0 hidden md:block">
-                                    <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--tailwind-colors-slate-400)]" />
-                                    <Input
-                                        className="h-9 pl-10 pr-3 py-2 !bg-[var(--shadcn-ui-app-background)] border-[var(--tailwind-colors-slate-700)] text-[var(--tailwind-colors-slate-200)] rounded-lg placeholder:text-[var(--tailwind-colors-slate-400)]"
-                                        placeholder="Search blocklists"
-                                        aria-label="Search blocklists"
-                                        value={searchValue}
-                                        onChange={e => setSearchValue(e.target.value)}
-                                        autoCapitalize="none"
-                                        spellCheck={false}
-                                        autoCorrect="off"
-                                    />
+                                <div className="flex items-start gap-2 md:gap-3 w-full flex-wrap md:flex-nowrap overflow-visible md:overflow-x-auto no-scrollbar md:flex-row md:p-1 md:-m-1">
+                                    {/* Desktop search (hidden on mobile second row) */}
+                                    <div className="relative flex-1 min-w-0 hidden md:block">
+                                        <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--tailwind-colors-slate-400)]" />
+                                        <Input
+                                            className="h-9 pl-10 pr-3 py-2 !bg-[var(--shadcn-ui-app-background)] border-[var(--tailwind-colors-slate-700)] text-[var(--tailwind-colors-slate-200)] rounded-lg placeholder:text-[var(--tailwind-colors-slate-400)]"
+                                            placeholder="Search blocklists"
+                                            aria-label="Search blocklists"
+                                            value={searchValue}
+                                            onChange={e => setSearchValue(e.target.value)}
+                                            autoCapitalize="none"
+                                            spellCheck={false}
+                                            autoCorrect="off"
+                                        />
+                                    </div>
+                                    {/* List Filter */}
+                                    <Select value={filterValue} onValueChange={setFilterValue}>
+                                        <SelectTrigger aria-label="Filter lists" className="h-11 md:h-9 min-h-11 md:min-h-0 flex-1 md:flex-none w-full md:w-auto md:min-w-[170px] md:max-w-xs px-2 md:px-3 !bg-[var(--shadcn-ui-app-background)] border-[var(--tailwind-colors-slate-700)] text-[var(--tailwind-colors-slate-50)] rounded-lg flex">
+                                            <div className="flex items-center gap-1 w-full min-w-0">
+                                                <ListFilterIcon className="h-4 w-4 shrink-0" />
+                                                <span className="text-sm truncate"><SelectValue placeholder="All lists" /></span>
+                                            </div>
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="all">All lists</SelectItem>
+                                            <div className="px-2 py-1 text-xs text-[var(--tailwind-colors-rdns-600)] font-semibold">Pre-defined lists</div>
+                                            {PREDEFINED_LISTS.map(({ label, tag }) => (
+                                                <SelectItem key={tag} value={tag}>{label}</SelectItem>
+                                            ))}
+                                            <div className="px-2 py-1 text-xs text-[var(--tailwind-colors-rdns-600)] font-semibold">Individual lists</div>
+                                            {INDIVIDUAL_LISTS.map(({ label, tag }) => (
+                                                <SelectItem key={tag} value={tag}>{label}</SelectItem>
+                                            ))}
+                                            <div className="px-2 py-1 text-xs text-[var(--tailwind-colors-rdns-600)] font-semibold">Status</div>
+                                            {STATUS_FILTERS.map(({ label, value }) => (
+                                                <SelectItem key={value} value={value}>{label}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    {/* Sort By */}
+                                    <Select value={sortValue} onValueChange={(value) => setSortValue(value as ApiV1BlocklistsGetSortByEnum)}>
+                                        <SelectTrigger aria-label="Sort blocklists" className="h-11 md:h-9 min-h-11 md:min-h-0 flex-1 md:flex-none w-full md:w-auto md:min-w-[180px] md:max-w-[240px] px-2 md:px-3 !bg-[var(--shadcn-ui-app-background)] border-[var(--tailwind-colors-slate-700)] text-[var(--tailwind-colors-slate-50)] rounded-lg flex">
+                                            <div className="flex items-center gap-1 w-full min-w-0">
+                                                <ArrowUpDown className="h-4 w-4 shrink-0" />
+                                                <span className="text-sm truncate"><SelectValue placeholder="Recently updated" /></span>
+                                            </div>
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {SORT_OPTIONS.map(({ label, value }) => (
+                                                <SelectItem key={value} value={value}>
+                                                    {label}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    {/* Toggle Listed Button (desktop only - mobile version is in row 1) */}
+                                    <div className="flex-shrink-0 ml-auto hidden md:block">
+                                        <ToggleListedButton
+                                            active={toggleListedActive}
+                                            disableMode={allListedEnabled}
+                                            updating={updating === "all"}
+                                            restricted={isRestricted}
+                                            onClick={handleToggleListed}
+                                            sizeClassName="w-11 h-11 md:h-11 lg:h-9 min-h-11 md:min-h-11 lg:min-h-0"
+                                        />
+                                    </div>
                                 </div>
-                                {/* List Filter */}
-                                <Select value={filterValue} onValueChange={setFilterValue}>
-                                    <SelectTrigger aria-label="Filter lists" className="h-11 md:h-9 min-h-11 md:min-h-0 flex-1 md:flex-none w-full md:w-auto md:min-w-[170px] md:max-w-xs px-2 md:px-3 !bg-[var(--shadcn-ui-app-background)] border-[var(--tailwind-colors-slate-700)] text-[var(--tailwind-colors-slate-50)] rounded-lg flex">
-                                        <div className="flex items-center gap-1 w-full min-w-0">
-                                            <ListFilterIcon className="h-4 w-4 shrink-0" />
-                                            <span className="text-sm truncate"><SelectValue placeholder="All lists" /></span>
-                                        </div>
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">All lists</SelectItem>
-                                        <div className="px-2 py-1 text-xs text-[var(--tailwind-colors-rdns-600)] font-semibold">Pre-defined lists</div>
-                                        {PREDEFINED_LISTS.map(({ label, tag }) => (
-                                            <SelectItem key={tag} value={tag}>{label}</SelectItem>
-                                        ))}
-                                        <div className="px-2 py-1 text-xs text-[var(--tailwind-colors-rdns-600)] font-semibold">Individual lists</div>
-                                        {INDIVIDUAL_LISTS.map(({ label, tag }) => (
-                                            <SelectItem key={tag} value={tag}>{label}</SelectItem>
-                                        ))}
-                                        <div className="px-2 py-1 text-xs text-[var(--tailwind-colors-rdns-600)] font-semibold">Status</div>
-                                        {STATUS_FILTERS.map(({ label, value }) => (
-                                            <SelectItem key={value} value={value}>{label}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                                {/* Sort By */}
-                                <Select value={sortValue} onValueChange={(value) => setSortValue(value as ApiV1BlocklistsGetSortByEnum)}>
-                                    <SelectTrigger aria-label="Sort blocklists" className="h-11 md:h-9 min-h-11 md:min-h-0 flex-1 md:flex-none w-full md:w-auto md:min-w-[180px] md:max-w-[240px] px-2 md:px-3 !bg-[var(--shadcn-ui-app-background)] border-[var(--tailwind-colors-slate-700)] text-[var(--tailwind-colors-slate-50)] rounded-lg flex">
-                                        <div className="flex items-center gap-1 w-full min-w-0">
-                                            <ArrowUpDown className="h-4 w-4 shrink-0" />
-                                            <span className="text-sm truncate"><SelectValue placeholder="Recently updated" /></span>
-                                        </div>
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {SORT_OPTIONS.map(({ label, value }) => (
-                                            <SelectItem key={value} value={value}>
-                                                {label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                                {/* Toggle Listed Button (desktop only - mobile version is in row 1) */}
-                                <div className="flex-shrink-0 ml-auto hidden md:block">
-                                    <ToggleListedButton
-                                        active={toggleListedActive}
-                                        disableMode={allListedEnabled}
-                                        updating={updating === "all"}
-                                        restricted={isRestricted}
-                                        onClick={handleToggleListed}
-                                        sizeClassName="w-11 h-11 md:h-11 lg:h-9 min-h-11 md:min-h-11 lg:min-h-0"
-                                    />
-                                </div>
-                            </div>
-                        </section>
+                            </section>
 
-                        {/* Blocklist Cards */}
-                        <section className="w-full">
-                            {/*
+                            {/* Blocklist Cards */}
+                            <section className="w-full">
+                                {/*
                              * On tablets the previous combination of parent h-full, flex-1 and nested ScrollArea with h-full
                              * resulted in the ScrollArea viewport height being computed smaller than the content area created
                              * by stacked fixed headers, preventing the overall document from scrolling to the very bottom.
                              * We remove forced h-full and instead cap the ScrollArea only when there is sufficient vertical space.
                              */}
-                            <ScrollArea className="w-full">
-                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-6 pb-8">
-                                    {loading ? (
-                                        <>
-                                            {Array.from({ length: 8 }).map((_, i) => (
-                                                <div key={i} className="rounded-lg border border-[var(--tailwind-colors-slate-700)] p-4 space-y-3">
-                                                    <div className="flex items-center justify-between">
-                                                        <Skeleton className="h-5 w-32" />
-                                                        <Skeleton className="h-5 w-10 rounded-full" />
-                                                    </div>
-                                                    <Skeleton className="h-4 w-full" />
-                                                    <Skeleton className="h-4 w-3/4" />
-                                                    <div className="flex items-center justify-between pt-2">
-                                                        <Skeleton className="h-3 w-20" />
-                                                        <Skeleton className="h-3 w-16" />
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </>
-                                    ) : filteredBlocklists.length === 0 && !showNativeCard ? (
-                                        <div className="col-span-full flex justify-center py-8">
-                                            <EmptyState searchTerm={searchValue.trim() || undefined} />
-                                        </div>
-                                    ) : (
-                                        <>
-                                            {filteredBlocklists.map((blocklist) => {
-                                                const blocklistId = blocklist.blocklist_id;
-                                                const isEnabled = enabledBlocklists.includes(blocklistId);
-                                                return (
-                                                    <BlocklistCard
-                                                        key={blocklistId}
-                                                        title={blocklist.name}
-                                                        description={blocklist.description}
-                                                        entries={blocklist.entries}
-                                                        updated={formatUpdatedRelative(blocklist.last_modified)}
-                                                        onSwitchChange={(checked) => handleBlocklistSwitch(blocklistId, checked)}
-                                                        switchChecked={isEnabled}
-                                                        switchDisabled={updating === blocklistId || isRestricted}
-                                                        homepage={blocklist.homepage}
-                                                    />
-                                                );
-                                            })}
-                                            {showNativeCard && (
-                                                <div className="contents" data-testid="native-trackers-group">
-                                                    <CategoryCard
-                                                        label={NATIVE_LABEL}
-                                                        description={NATIVE_DESCRIPTION}
-                                                        totalLists={nativeItems.length}
-                                                        enabledLists={nativeStats.enabledCount}
-                                                        totalEntries={formatEntries(nativeStats.totalEntries)}
-                                                        lastUpdated={formatUpdatedRelative(nativeStats.mostRecent)}
-                                                        onToggle={() =>
-                                                            handleCategoryToggle(
-                                                                nativeItems.map((bl) => bl.blocklist_id),
-                                                                nativeStats.enabledCount === 0,
-                                                                NATIVE_LABEL,
-                                                            )
-                                                        }
-                                                        toggleDisabled={updating !== null || isRestricted}
-                                                        expanded={nativeExpanded}
-                                                        onExpandToggle={() => setNativeExpanded((v) => !v)}
-                                                    />
-                                                    {nativeExpanded && (
-                                                        <div className="col-[1/-1]">
-                                                            <ExpandPanel expanded categoryLabel={NATIVE_LABEL} categoryIcon={Radar}>
-                                                                {nativePanelItems.map((bl) => {
-                                                                    const logo = nativeLogo(bl);
-                                                                    return (
-                                                                        <BlocklistCard
-                                                                            key={bl.blocklist_id}
-                                                                            title={bl.name}
-                                                                            description={bl.description}
-                                                                            entries={bl.entries}
-                                                                            updated={formatUpdatedRelative(bl.last_modified)}
-                                                                            onSwitchChange={(checked) => handleBlocklistSwitch(bl.blocklist_id, checked)}
-                                                                            switchChecked={enabledBlocklists.includes(bl.blocklist_id)}
-                                                                            switchDisabled={updating === bl.blocklist_id || isRestricted}
-                                                                            homepage={bl.homepage}
-                                                                            logoSrc={logo && getServiceLogoSrc({ serviceId: logo.key, isDark: theme === "dark" })}
-                                                                            logoWide={logo?.wide}
-                                                                        />
-                                                                    );
-                                                                })}
-                                                            </ExpandPanel>
+                                <ScrollArea className="w-full">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-6 pb-8">
+                                        {loading ? (
+                                            <>
+                                                {Array.from({ length: 8 }).map((_, i) => (
+                                                    <div key={i} className="rounded-lg border border-[var(--tailwind-colors-slate-700)] p-4 space-y-3">
+                                                        <div className="flex items-center justify-between">
+                                                            <Skeleton className="h-5 w-32" />
+                                                            <Skeleton className="h-5 w-10 rounded-full" />
                                                         </div>
-                                                    )}
-                                                </div>
-                                            )}
-                                        </>
-                                    )}
-                                </div>
-                            </ScrollArea>
-                        </section>
-                    </div>
-                </TabsContent>
+                                                        <Skeleton className="h-4 w-full" />
+                                                        <Skeleton className="h-4 w-3/4" />
+                                                        <div className="flex items-center justify-between pt-2">
+                                                            <Skeleton className="h-3 w-20" />
+                                                            <Skeleton className="h-3 w-16" />
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </>
+                                        ) : filteredBlocklists.length === 0 && !showNativeCard ? (
+                                            <div className="col-span-full flex justify-center py-8">
+                                                <EmptyState searchTerm={searchValue.trim() || undefined} />
+                                            </div>
+                                        ) : (
+                                            <>
+                                                {filteredBlocklists.map((blocklist) => {
+                                                    const blocklistId = blocklist.blocklist_id;
+                                                    const isEnabled = enabledBlocklists.includes(blocklistId);
+                                                    const { stale, since } = staleInfo(blocklist);
+                                                    return (
+                                                        <BlocklistCard
+                                                            key={blocklistId}
+                                                            title={blocklist.name}
+                                                            description={blocklist.description}
+                                                            entries={blocklist.entries}
+                                                            updated={formatUpdatedRelative(contentUpdatedAt(blocklist))}
+                                                            stale={stale}
+                                                            staleSince={since}
+                                                            onSwitchChange={(checked) => handleBlocklistSwitch(blocklistId, checked)}
+                                                            switchChecked={isEnabled}
+                                                            switchDisabled={updating === blocklistId || isRestricted}
+                                                            homepage={blocklist.homepage}
+                                                        />
+                                                    );
+                                                })}
+                                                {showNativeCard && (
+                                                    <div className="contents" data-testid="native-trackers-group">
+                                                        <CategoryCard
+                                                            label={NATIVE_LABEL}
+                                                            description={NATIVE_DESCRIPTION}
+                                                            totalLists={nativeItems.length}
+                                                            enabledLists={nativeStats.enabledCount}
+                                                            totalEntries={formatEntries(nativeStats.totalEntries)}
+                                                            lastUpdated={formatUpdatedRelative(nativeStats.mostRecent)}
+                                                            onToggle={() =>
+                                                                handleCategoryToggle(
+                                                                    nativeItems.map((bl) => bl.blocklist_id),
+                                                                    nativeStats.enabledCount === 0,
+                                                                    NATIVE_LABEL,
+                                                                )
+                                                            }
+                                                            toggleDisabled={updating !== null || isRestricted}
+                                                            expanded={nativeExpanded}
+                                                            onExpandToggle={() => setNativeExpanded((v) => !v)}
+                                                            stale={nativeStale.stale}
+                                                            staleSince={nativeStale.since}
+                                                        />
+                                                        {nativeExpanded && (
+                                                            <div className="col-[1/-1]">
+                                                                <ExpandPanel expanded categoryLabel={NATIVE_LABEL} categoryIcon={Radar}>
+                                                                    {nativePanelItems.map((bl) => {
+                                                                        const logo = nativeLogo(bl);
+                                                                        const { stale, since } = staleInfo(bl);
+                                                                        return (
+                                                                            <BlocklistCard
+                                                                                key={bl.blocklist_id}
+                                                                                title={bl.name}
+                                                                                description={bl.description}
+                                                                                entries={bl.entries}
+                                                                                updated={formatUpdatedRelative(contentUpdatedAt(bl))}
+                                                                                stale={stale}
+                                                                                staleSince={since}
+                                                                                onSwitchChange={(checked) => handleBlocklistSwitch(bl.blocklist_id, checked)}
+                                                                                switchChecked={enabledBlocklists.includes(bl.blocklist_id)}
+                                                                                switchDisabled={updating === bl.blocklist_id || isRestricted}
+                                                                                homepage={bl.homepage}
+                                                                                logoSrc={logo && getServiceLogoSrc({ serviceId: logo.key, isDark: theme === "dark" })}
+                                                                                logoWide={logo?.wide}
+                                                                            />
+                                                                        );
+                                                                    })}
+                                                                </ExpandPanel>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </>
+                                        )}
+                                    </div>
+                                </ScrollArea>
+                            </section>
+                        </div>
+                    </TabsContent>
 
-                <TabsContent value="security" className="mt-4">
-                    {activeTab === "security" ? (
-                        <SecurityContentSection
-                            blocklists={securityBlocklists}
-                            enabledBlocklists={enabledBlocklists}
-                            onToggle={handleBlocklistSwitch}
-                            onApplySet={handleApplyBlocklistSet}
-                            updating={updating}
-                            loading={loading}
-                            restricted={isRestricted}
-                            rebindingEnabled={rebindingEnabled}
-                            onRebindingToggle={handleRebindingToggle}
-                            rebindingUpdating={rebindingUpdating}
-                        />
-                    ) : null}
-                </TabsContent>
+                    <TabsContent value="security" className="mt-4">
+                        {activeTab === "security" ? (
+                            <SecurityContentSection
+                                blocklists={securityBlocklists}
+                                enabledBlocklists={enabledBlocklists}
+                                onToggle={handleBlocklistSwitch}
+                                onApplySet={handleApplyBlocklistSet}
+                                updating={updating}
+                                loading={loading}
+                                restricted={isRestricted}
+                                rebindingEnabled={rebindingEnabled}
+                                onRebindingToggle={handleRebindingToggle}
+                                rebindingUpdating={rebindingUpdating}
+                            />
+                        ) : null}
+                    </TabsContent>
 
-                <TabsContent value="services" className="mt-4">
-                    {activeTab === "services" ? <ServicesContentSection restricted={isRestricted} /> : null}
-                </TabsContent>
+                    <TabsContent value="services" className="mt-4">
+                        {activeTab === "services" ? <ServicesContentSection restricted={isRestricted} /> : null}
+                    </TabsContent>
 
-                <TabsContent value="categories" className="mt-4">
-                    {activeTab === "categories" ? (
-                        <CategoriesContentSection
-                            blocklists={categoryBlocklists}
-                            enabledBlocklists={enabledBlocklists}
-                            onToggle={handleBlocklistSwitch}
-                            onCategoryToggle={handleCategoryToggle}
-                            updating={updating}
-                            loading={loading}
-                            restricted={isRestricted}
-                        />
-                    ) : null}
-                </TabsContent>
-            </Tabs>
+                    <TabsContent value="categories" className="mt-4">
+                        {activeTab === "categories" ? (
+                            <CategoriesContentSection
+                                blocklists={categoryBlocklists}
+                                enabledBlocklists={enabledBlocklists}
+                                onToggle={handleBlocklistSwitch}
+                                onCategoryToggle={handleCategoryToggle}
+                                updating={updating}
+                                loading={loading}
+                                restricted={isRestricted}
+                            />
+                        ) : null}
+                    </TabsContent>
+                </Tabs>
             </div>
         </div>
     );

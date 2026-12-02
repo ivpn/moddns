@@ -67,25 +67,18 @@ for (const vp of VIEWPORTS) {
       //   await expect(firstCard).toHaveScreenshot(`blocklist-card-${vp.label}.png`, { maxDiffPixels: 3000 });
       // }
 
-      const isBelowXl = vp.width < 1280;
-      if (isBelowXl) {
-        const entriesLocator = firstCard.locator('span', { hasText: /entries$/ }).first();
-        // Mobile/tablet Updated is inside the second row which is `.xl:hidden` parent
-        const updatedLocator = firstCard.locator('.xl\\:hidden span', { hasText: /^Updated / }).first();
-        await expect(entriesLocator).toBeVisible();
-        await expect(updatedLocator).toBeVisible();
-        const [entriesBox, updatedBox] = await Promise.all([
-          entriesLocator.boundingBox(),
-          updatedLocator.boundingBox(),
-        ]);
-        expect(entriesBox).not.toBeNull();
-        expect(updatedBox).not.toBeNull();
-        if (entriesBox && updatedBox) {
-          expect(updatedBox.y).toBeGreaterThan(entriesBox.y + entriesBox.height - 4);
-        }
-      } else {
-        const updatedInline = firstCard.locator('.xl\\:inline', { hasText: /^Updated / }).first();
-        await expect(updatedInline).toBeVisible();
+      const entriesLocator = firstCard.locator('span', { hasText: /entries$/ }).first();
+      const updatedLocator = firstCard.locator('span', { hasText: /^Updated / }).first();
+      await expect(entriesLocator).toBeVisible();
+      await expect(updatedLocator).toBeVisible();
+      const [entriesBox, updatedBox] = await Promise.all([
+        entriesLocator.boundingBox(),
+        updatedLocator.boundingBox(),
+      ]);
+      expect(entriesBox).not.toBeNull();
+      expect(updatedBox).not.toBeNull();
+      if (entriesBox && updatedBox) {
+        expect(updatedBox.y).toBeGreaterThan(entriesBox.y + entriesBox.height - 4);
       }
 
       const updatedTextAny = await firstCard.locator('text=/^Updated /').first().innerText();
@@ -124,5 +117,74 @@ test.describe('@layout blocklists no inner horizontal overflow', { tag: ['@deskt
       const overflow = await maxRightOverflow(page);
       expect(overflow).toBeLessThanOrEqual(1);
     });
+  }
+});
+
+// Real lists have six-digit entry counts and dates like "Updated ~2 months ago". The
+// card footers must show them in full at every grid width, including 4 columns.
+test.describe('@layout blocklist card footers are not truncated', { tag: ['@desktop', '@ios'] }, () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const changed = new Date(Date.now() - 75 * DAY).toISOString();
+  const list = (id: string, extra: Record<string, unknown> = {}) => ({
+    blocklist_id: id,
+    name: `List ${id}`,
+    description: 'Blocks ads, trackers and telemetry across many sites and apps, long enough to fill the card.',
+    homepage: 'https://example.com',
+    entries: 412345,
+    last_modified: changed,
+    content_changed_at: changed,
+    stale: true,
+    stale_after_days: 30,
+    kind: 'general',
+    tags: [],
+    ...extra,
+  });
+  const catalogs = {
+    stale: [
+      ...['a', 'b', 'c', 'd'].map((id) => list(id)),
+      ...['apple', 'samsung'].map((v) => list(`hagezi_native_${v}`, { tags: ['hagezi', 'native'] })),
+      ...['gambling', 'dating', 'gaming', 'drugs'].map((c) => list(`cat-${c}`, { kind: 'category', category: c })),
+    ],
+    fresh: [
+      ...['a', 'b', 'c', 'd'].map((id) => list(id, { stale: false, content_changed_at: new Date().toISOString() })),
+      ...['apple', 'samsung'].map((v) => list(`hagezi_native_${v}`, { tags: ['hagezi', 'native'], stale: false })),
+      ...['gambling', 'dating', 'gaming', 'drugs'].map((c) => list(`cat-${c}`, { kind: 'category', category: c, stale: false })),
+    ],
+  };
+
+  async function truncatedFooterText(page: import('@playwright/test').Page): Promise<string[]> {
+    return page.evaluate(() => {
+      const cards = document.querySelectorAll('[data-testid="blocklist-card"], [data-testid="category-card"]');
+      const cut: string[] = [];
+      cards.forEach((card) => {
+        card.querySelectorAll('span').forEach((el) => {
+          const text = el.textContent?.trim() ?? '';
+          const visible = el.getClientRects().length > 0;
+          if (!visible || !/entries|ago/.test(text)) return;
+          const clippedX = el.scrollWidth > el.clientWidth + 1;
+          const clippedY = el.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom - 4;
+          if (clippedX || clippedY) cut.push(text);
+        });
+      });
+      return cut;
+    });
+  }
+
+  for (const [kind, catalog] of Object.entries(catalogs)) {
+    for (const width of [390, 768, 1024, 1280, 1440, 1600]) {
+      test(`entries and update time fit at ${width}px (${kind})`, async ({ page }) => {
+        await registerMocks(page, { authenticated: true });
+        await page.route(/\/api\/v1\/blocklists(\/?|\?.*)$/i, (route) =>
+          route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(catalog) }));
+        await page.setViewportSize({ width, height: 1000 });
+        await page.goto('/blocklists');
+        await expect(page.getByTestId('blocklist-card').first()).toBeVisible();
+        expect(await truncatedFooterText(page)).toEqual([]);
+
+        await page.getByRole('tab', { name: 'Categories' }).click();
+        await expect(page.getByTestId('category-card').first()).toBeVisible();
+        expect(await truncatedFooterText(page)).toEqual([]);
+      });
+    }
   }
 });
