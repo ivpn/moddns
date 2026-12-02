@@ -28,6 +28,7 @@ class ModelBlocklist(BaseModel):
     """ # noqa: E501
     blocklist_id: StrictStr
     category: Optional[StrictStr] = Field(default=None, description="category key (only when kind=category)")
+    content_changed_at: Optional[StrictStr] = Field(default=None, description="When the list's content last changed; absent until it is known.")
     default: Optional[StrictBool] = Field(default=None, description="default blocklist is enabled when profile is created")
     description: StrictStr = Field(description="displayed to the user")
     entries: Optional[StrictInt] = None
@@ -38,9 +39,11 @@ class ModelBlocklist(BaseModel):
     last_modified: Optional[StrictStr] = None
     name: StrictStr = Field(description="conventional blocklist name, displayed to the user")
     source_url: Optional[StrictStr] = None
+    stale: Optional[StrictBool] = Field(default=None, description="True when the content has not changed for longer than stale_after_days.")
+    stale_after_days: Optional[StrictInt] = Field(default=None, description="Days the content may stay unchanged before the list is marked stale.")
     tags: Optional[List[StrictStr]] = None
     type: Optional[StrictStr] = Field(default=None, description="ownership: currently always \"public\" (platform-provided)")
-    __properties: ClassVar[List[str]] = ["blocklist_id", "category", "default", "description", "entries", "homepage", "id", "intensity", "kind", "last_modified", "name", "source_url", "tags", "type"]
+    __properties: ClassVar[List[str]] = ["blocklist_id", "category", "content_changed_at", "default", "description", "entries", "homepage", "id", "intensity", "kind", "last_modified", "name", "source_url", "stale", "stale_after_days", "tags", "type"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -95,6 +98,7 @@ class ModelBlocklist(BaseModel):
         _obj = cls.model_validate({
             "blocklist_id": obj.get("blocklist_id"),
             "category": obj.get("category"),
+            "content_changed_at": obj.get("content_changed_at"),
             "default": obj.get("default"),
             "description": obj.get("description"),
             "entries": obj.get("entries"),
@@ -105,6 +109,8 @@ class ModelBlocklist(BaseModel):
             "last_modified": obj.get("last_modified"),
             "name": obj.get("name"),
             "source_url": obj.get("source_url"),
+            "stale": obj.get("stale"),
+            "stale_after_days": obj.get("stale_after_days"),
             "tags": obj.get("tags"),
             "type": obj.get("type")
         })
