@@ -6,6 +6,9 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { ExternalLinkIcon } from "lucide-react";
 import type { ModelBlocklist } from "@/api/client/api";
 import { formatUpdatedRelative } from "./MainContentSection";
+import { formatEntries } from "./formatEntries";
+import StaleBadge from "./StaleBadge";
+import { groupStaleInfo, mostRecentContentUpdate } from "./staleness";
 import {
     NRD_GROUP,
     nrdDepthFromEnabled,
@@ -20,12 +23,6 @@ interface NrdRangeCardProps {
     onApplySet: (enableIds: string[], disableIds: string[]) => void;
     updating: string | null;
     restricted?: boolean;
-}
-
-function formatEntries(n: number): string {
-    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-    if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`;
-    return String(n);
 }
 
 /**
@@ -55,13 +52,8 @@ export default function NrdRangeCard({
         (sum, bl) => sum + (typeof bl.entries === "number" ? bl.entries : 0),
         0,
     );
-    const mostRecent = selected.reduce((latest, bl) => {
-        if (!bl.last_modified) return latest;
-        if (!latest) return bl.last_modified;
-        return new Date(bl.last_modified) > new Date(latest)
-            ? bl.last_modified
-            : latest;
-    }, "" as string);
+    const mostRecent = mostRecentContentUpdate(selected);
+    const staleness = groupStaleInfo(items);
 
     const homepage = items[0]?.homepage;
 
@@ -94,7 +86,7 @@ export default function NrdRangeCard({
                             phishing, malware and scams. Choose how far back to
                             block by registration date.{" "}
                             <span className="text-[var(--tailwind-colors-amber-400,#fbbf24)]">
-                                Aggressive — expect false positives; whitelist
+                                Aggressive: expect false positives; whitelist
                                 critical services as needed.
                             </span>
                         </div>
@@ -135,7 +127,7 @@ export default function NrdRangeCard({
                     >
                         <ToggleGroupItem
                             value="0"
-                            aria-label="Off — block no newly registered domains"
+                            aria-label="Off: block no newly registered domains"
                             className="text-xs cursor-pointer disabled:cursor-not-allowed data-[state=on]:!bg-[var(--tailwind-colors-slate-700)] data-[state=on]:!text-[var(--tailwind-colors-slate-50)]"
                         >
                             Off
@@ -153,6 +145,11 @@ export default function NrdRangeCard({
                     </ToggleGroup>
                 </div>
 
+                {staleness.stale && (
+                    <div className="flex">
+                        <StaleBadge since={staleness.since} />
+                    </div>
+                )}
                 <div className="flex items-center justify-between text-xs text-[var(--tailwind-colors-slate-200)]">
                     <span>
                         {depth === 0

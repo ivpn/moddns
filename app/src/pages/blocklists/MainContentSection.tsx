@@ -35,6 +35,7 @@ import { useSubscriptionGuard } from "@/hooks/useSubscriptionGuard";
 import LimitedAccessBanner from "@/components/LimitedAccessBanner";
 import PasskeyVerificationBanner from "@/components/PasskeyVerificationBanner";
 import BetaEndingBanner from "@/components/BetaEndingBanner";
+import StaleBlocklistsBanner from "@/components/StaleBlocklistsBanner";
 import { formatDistanceToNow, parseISO } from "date-fns";
 import { toast } from "sonner";
 import axios from "axios";
@@ -54,6 +55,12 @@ import {
     nativeVendorMatches,
     orderedNativeItems,
 } from "@/pages/blocklists/nativeGroup";
+import {
+    compareByContentUpdated,
+    contentUpdatedAt,
+    groupStaleInfo,
+    staleInfo,
+} from "@/pages/blocklists/staleness";
 import { Radar } from "lucide-react";
 import { getServiceLogoSrc } from "@/assets/services";
 import { useTheme } from "@/components/theme-provider";
@@ -99,7 +106,15 @@ const SORT_OPTIONS: Array<{ label: string; value: ApiV1BlocklistsGetSortByEnum }
 // eslint-disable-next-line react-refresh/only-export-components
 export const formatUpdatedRelative = (isoDate?: string): string => {
     if (!isoDate) return "";
-    const raw = formatDistanceToNow(parseISO(isoDate), { addSuffix: true });
+    const date = parseISO(isoDate);
+    // A server time slightly ahead of the client clock would read "in less than a minute".
+    if (date.getTime() > Date.now()) {
+        return "just now";
+    }
+    const raw = formatDistanceToNow(date, { addSuffix: true });
+    if (raw === "less than a minute ago") {
+        return "just now";
+    }
     if (raw.startsWith("about ")) {
         return `~${raw.slice(6)}`;
     }
@@ -368,6 +383,7 @@ export default function MainContentSection(): JSX.Element {
         ? nativeItems.filter((bl) => nativeVendorMatches([bl], searchValue))
         : nativeItems;
     const nativeStats = nativeSummary(nativeItems, enabledBlocklists);
+    const nativeStale = groupStaleInfo(nativeItems);
 
     useEffect(() => {
         if (nativeSearchNarrowed) setNativeExpanded(true);
@@ -407,13 +423,8 @@ export default function MainContentSection(): JSX.Element {
         return matchesSearch && matchesFilter;
     });
 
-    // Sort blocklists by last_modified (newest first) if "updated" is selected
     if (sortValue === ApiV1BlocklistsGetSortByEnum.Updated) {
-        filteredBlocklists = filteredBlocklists.slice().sort((a, b) => {
-            const aTime = a.last_modified ? new Date(a.last_modified).getTime() : 0;
-            const bTime = b.last_modified ? new Date(b.last_modified).getTime() : 0;
-            return bTime - aTime;
-        });
+        filteredBlocklists = filteredBlocklists.slice().sort(compareByContentUpdated);
     }
 
     // Toggle Listed Button: active if any filter is set (not "all") and there are filtered blocklists
@@ -484,6 +495,7 @@ export default function MainContentSection(): JSX.Element {
             <BetaEndingBanner />
             <LimitedAccessBanner />
             <PasskeyVerificationBanner />
+            <StaleBlocklistsBanner blocklists={blocklists} />
             <div title={isRestricted ? "Feature unavailable in limited access mode" : undefined} className={`w-full min-w-0${isRestricted ? ' cursor-not-allowed' : ''}`}>
             <Tabs value={activeTab} onValueChange={setActiveTab} className={`w-full${isRestricted ? ' opacity-50 pointer-events-none' : ''}`}>
                 <div className="w-full border-b border-[var(--tailwind-colors-slate-700)]">
@@ -692,13 +704,16 @@ export default function MainContentSection(): JSX.Element {
                                             {filteredBlocklists.map((blocklist) => {
                                                 const blocklistId = blocklist.blocklist_id;
                                                 const isEnabled = enabledBlocklists.includes(blocklistId);
+                                                const { stale, since } = staleInfo(blocklist);
                                                 return (
                                                     <BlocklistCard
                                                         key={blocklistId}
                                                         title={blocklist.name}
                                                         description={blocklist.description}
                                                         entries={blocklist.entries}
-                                                        updated={formatUpdatedRelative(blocklist.last_modified)}
+                                                        updated={formatUpdatedRelative(contentUpdatedAt(blocklist))}
+                                                        stale={stale}
+                                                        staleSince={since}
                                                         onSwitchChange={(checked) => handleBlocklistSwitch(blocklistId, checked)}
                                                         switchChecked={isEnabled}
                                                         switchDisabled={updating === blocklistId || isRestricted}
@@ -725,19 +740,24 @@ export default function MainContentSection(): JSX.Element {
                                                         toggleDisabled={updating !== null || isRestricted}
                                                         expanded={nativeExpanded}
                                                         onExpandToggle={() => setNativeExpanded((v) => !v)}
+                                                        stale={nativeStale.stale}
+                                                        staleSince={nativeStale.since}
                                                     />
                                                     {nativeExpanded && (
                                                         <div className="col-[1/-1]">
                                                             <ExpandPanel expanded categoryLabel={NATIVE_LABEL} categoryIcon={Radar}>
                                                                 {nativePanelItems.map((bl) => {
                                                                     const logo = nativeLogo(bl);
+                                                                    const { stale, since } = staleInfo(bl);
                                                                     return (
                                                                         <BlocklistCard
                                                                             key={bl.blocklist_id}
                                                                             title={bl.name}
                                                                             description={bl.description}
                                                                             entries={bl.entries}
-                                                                            updated={formatUpdatedRelative(bl.last_modified)}
+                                                                            updated={formatUpdatedRelative(contentUpdatedAt(bl))}
+                                                                            stale={stale}
+                                                                            staleSince={since}
                                                                             onSwitchChange={(checked) => handleBlocklistSwitch(bl.blocklist_id, checked)}
                                                                             switchChecked={enabledBlocklists.includes(bl.blocklist_id)}
                                                                             switchDisabled={updating === bl.blocklist_id || isRestricted}
