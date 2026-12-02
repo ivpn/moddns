@@ -9,7 +9,8 @@
     "kind": "category",
     "category": "gambling",
     "tags": ["category", "gambling", "hagezi"],
-    "schedule": "24 * * * *"
+    "schedule": "24 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "blp_gambling",
@@ -21,6 +22,7 @@
     "kind": "category",
     "category": "gambling",
     "tags": ["category", "gambling", "blp"],
-    "schedule": "17 * * * *"
+    "schedule": "17 * * * *",
+    "stale_after_days": 30
   }
 ]

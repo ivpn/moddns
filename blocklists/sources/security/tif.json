@@ -10,6 +10,7 @@
     "intensity": ["comprehensive", "restrictive"],
     "tags": ["comprehensive"],
     "schedule": "20 * * * *",
+    "stale_after_days": 30,
     "default": true
   }
 ]

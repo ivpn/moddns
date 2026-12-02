@@ -9,7 +9,8 @@
     "kind": "category",
     "category": "vpn_bypass",
     "tags": ["category", "vpn_bypass", "hagezi"],
-    "schedule": "26 * * * *"
+    "schedule": "26 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "shadowwhisperer_tunnels",
@@ -21,6 +22,7 @@
     "kind": "category",
     "category": "vpn_bypass",
     "tags": ["category", "vpn_bypass", "shadowwhisperer"],
-    "schedule": "44 * * * *"
+    "schedule": "44 * * * *",
+    "stale_after_days": 90
   }
 ]

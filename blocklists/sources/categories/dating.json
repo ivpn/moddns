@@ -9,7 +9,8 @@
     "kind": "category",
     "category": "dating",
     "tags": ["category", "dating", "ut1"],
-    "schedule": "36 * * * *"
+    "schedule": "36 * * * *",
+    "stale_after_days": 180
   },
   {
     "blocklist_id": "shadowwhisperer_dating",
@@ -21,6 +22,7 @@
     "kind": "category",
     "category": "dating",
     "tags": ["category", "dating", "shadowwhisperer"],
-    "schedule": "42 * * * *"
+    "schedule": "42 * * * *",
+    "stale_after_days": 90
   }
 ]

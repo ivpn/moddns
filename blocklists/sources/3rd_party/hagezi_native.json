@@ -9,7 +9,8 @@
     "kind": "general",
     "intensity": [],
     "tags": ["hagezi", "native"],
-    "schedule": "3 * * * *"
+    "schedule": "3 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "hagezi_native_apple",
@@ -21,7 +22,8 @@
     "kind": "general",
     "intensity": [],
     "tags": ["hagezi", "native"],
-    "schedule": "5 * * * *"
+    "schedule": "5 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "hagezi_native_huawei",
@@ -33,7 +35,8 @@
     "kind": "general",
     "intensity": [],
     "tags": ["hagezi", "native"],
-    "schedule": "7 * * * *"
+    "schedule": "7 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "hagezi_native_winoffice",
@@ -45,7 +48,8 @@
     "kind": "general",
     "intensity": [],
     "tags": ["hagezi", "native"],
-    "schedule": "11 * * * *"
+    "schedule": "11 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "hagezi_native_samsung",
@@ -57,7 +61,8 @@
     "kind": "general",
     "intensity": [],
     "tags": ["hagezi", "native"],
-    "schedule": "13 * * * *"
+    "schedule": "13 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "hagezi_native_tiktok",
@@ -69,7 +74,8 @@
     "kind": "general",
     "intensity": [],
     "tags": ["hagezi", "native"],
-    "schedule": "15 * * * *"
+    "schedule": "15 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "hagezi_native_tiktok_extended",
@@ -81,7 +87,8 @@
     "kind": "general",
     "intensity": [],
     "tags": ["hagezi", "native"],
-    "schedule": "19 * * * *"
+    "schedule": "19 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "hagezi_native_lgwebos",
@@ -93,7 +100,8 @@
     "kind": "general",
     "intensity": [],
     "tags": ["hagezi", "native"],
-    "schedule": "21 * * * *"
+    "schedule": "21 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "hagezi_native_roku",
@@ -105,7 +113,8 @@
     "kind": "general",
     "intensity": [],
     "tags": ["hagezi", "native"],
-    "schedule": "23 * * * *"
+    "schedule": "23 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "hagezi_native_vivo",
@@ -117,7 +126,8 @@
     "kind": "general",
     "intensity": [],
     "tags": ["hagezi", "native"],
-    "schedule": "27 * * * *"
+    "schedule": "27 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "hagezi_native_oppo_realme",
@@ -129,7 +139,8 @@
     "kind": "general",
     "intensity": [],
     "tags": ["hagezi", "native"],
-    "schedule": "29 * * * *"
+    "schedule": "29 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "hagezi_native_xiaomi",
@@ -141,6 +152,7 @@
     "kind": "general",
     "intensity": [],
     "tags": ["hagezi", "native"],
-    "schedule": "31 * * * *"
+    "schedule": "31 * * * *",
+    "stale_after_days": 30
   }
 ]

@@ -59,7 +59,17 @@ func (s *Service) isFresh(ctx context.Context, src model.BlocklistMetadata) bool
 	if err != nil || len(existing) != 1 {
 		return false
 	}
-	updatedAt := existing[0].UpdatedAt
+	fresh := s.isFreshMetadata(ctx, src, existing[0])
+	if fresh {
+		// Every instance exports the stored content age (what the API reads),
+		// not only the one that published it.
+		s.exportContentAge(existing[0])
+	}
+	return fresh
+}
+
+func (s *Service) isFreshMetadata(ctx context.Context, src model.BlocklistMetadata, existing model.BlocklistMetadata) bool {
+	updatedAt := existing.UpdatedAt
 	if updatedAt.IsZero() {
 		return false
 	}
@@ -73,7 +83,7 @@ func (s *Service) isFresh(ctx context.Context, src model.BlocklistMetadata) bool
 	}
 	// A live main set without its expected exception set would reintroduce
 	// the false positives the exceptions prevent, so it counts as lost too.
-	if existing[0].ExceptionEntries > 0 {
+	if existing.ExceptionEntries > 0 {
 		exists, err = s.Cache.BlocklistExceptionsExist(ctx, src.BlocklistID)
 		return err == nil && exists
 	}

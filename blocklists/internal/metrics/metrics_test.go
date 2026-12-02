@@ -24,6 +24,8 @@ func TestPromUpdates_RecordsAllSeries(t *testing.T) {
 	m.RecordValidationRejected(source, ReasonShrink)
 	m.SetRulesSkipped(source, SkipRuleModifier, 7)
 	m.SetExceptionsExtracted(source, 42)
+	m.SetContentChanged(source, time.Unix(1690000000, 0))
+	m.SetStaleAfter(source, 30*24*time.Hour)
 
 	if got := testutil.ToFloat64(m.updates.WithLabelValues(source, StatusSuccess)); got != 1 {
 		t.Errorf("update_total{success} = %v, want 1", got)
@@ -52,6 +54,13 @@ func TestPromUpdates_RecordsAllSeries(t *testing.T) {
 	if got := testutil.ToFloat64(m.exceptionsCount.WithLabelValues(source)); got != 42 {
 		t.Errorf("exceptions_extracted = %v, want 42", got)
 	}
+	// specRef: #K8
+	if got := testutil.ToFloat64(m.contentChanged.WithLabelValues(source)); got != 1690000000 {
+		t.Errorf("content_changed = %v, want 1690000000", got)
+	}
+	if got := testutil.ToFloat64(m.staleAfter.WithLabelValues(source)); got != 2592000 {
+		t.Errorf("stale_after = %v, want 2592000", got)
+	}
 }
 
 func TestPromUpdates_DurationObserved(t *testing.T) {
@@ -73,6 +82,8 @@ func TestNoopUpdates_DoesNotPanic(t *testing.T) {
 	m.SetDomainsExtracted("s", 1)
 	m.SetDeclaredEntries("s", 1)
 	m.SetLastSuccess("s", time.Now())
+	m.SetContentChanged("s", time.Now())
+	m.SetStaleAfter("s", time.Hour)
 	m.RecordDownloadBytes("s", 1)
 	m.RecordValidationRejected("s", ReasonEmpty)
 }

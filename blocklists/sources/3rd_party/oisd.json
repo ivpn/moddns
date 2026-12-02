@@ -9,7 +9,8 @@
     "kind": "general",
     "intensity": ["comprehensive", "restrictive"],
     "tags": ["oisd", "comprehensive", "ads", "malware", "phishing", "tracking"],
-    "schedule": "0 3 * * *"
+    "schedule": "0 3 * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "oisd_small",
@@ -21,6 +22,7 @@
     "kind": "general",
     "intensity": ["basic"],
     "tags": ["oisd", "basic", "ads"],
-    "schedule": "0 4 * * *"
+    "schedule": "0 4 * * *",
+    "stale_after_days": 30
   }
 ]
