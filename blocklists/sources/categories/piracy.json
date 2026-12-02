@@ -9,7 +9,8 @@
     "kind": "category",
     "category": "piracy",
     "tags": ["category", "piracy", "hagezi"],
-    "schedule": "28 * * * *"
+    "schedule": "28 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "blp_piracy",
@@ -21,7 +22,8 @@
     "kind": "category",
     "category": "piracy",
     "tags": ["category", "piracy", "blp"],
-    "schedule": "41 * * * *"
+    "schedule": "41 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "blp_torrent",
@@ -33,6 +35,7 @@
     "kind": "category",
     "category": "piracy",
     "tags": ["category", "piracy", "blp"],
-    "schedule": "49 * * * *"
+    "schedule": "49 * * * *",
+    "stale_after_days": 30
   }
 ]

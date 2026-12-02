@@ -10,6 +10,7 @@
     "intensity": ["basic"],
     "tags": ["1hosts", "basic"],
     "schedule": "0 8 * * *",
+    "stale_after_days": 30,
     "default": false
   },
   {
@@ -23,6 +24,7 @@
     "intensity": ["restrictive"],
     "tags": ["1hosts", "restrictive"],
     "schedule": "15 8 * * *",
+    "stale_after_days": 30,
     "default": false
   }
 ]
