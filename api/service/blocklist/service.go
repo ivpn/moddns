@@ -2,6 +2,7 @@ package blocklist
 
 import (
 	"context"
+	"time"
 
 	"github.com/ivpn/dns/api/cache"
 	"github.com/ivpn/dns/api/db/repository"
@@ -32,6 +33,10 @@ func (p *BlocklistService) GetBlocklist(ctx context.Context, filter map[string]a
 	blocklists, err := p.BlocklistRepository.Get(ctx, filter, sortBy)
 	if err != nil {
 		return nil, err
+	}
+	now := time.Now()
+	for _, b := range blocklists {
+		b.Stale = b.IsStale(now)
 	}
 	return blocklists, nil
 }

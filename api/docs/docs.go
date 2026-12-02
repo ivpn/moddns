@@ -3701,6 +3701,10 @@ const docTemplate = `{
                     "description": "category key (only when kind=category)",
                     "type": "string"
                 },
+                "content_changed_at": {
+                    "description": "When the list's content last changed; absent until it is known.",
+                    "type": "string"
+                },
                 "default": {
                     "description": "default blocklist is enabled when profile is created",
                     "type": "boolean"
@@ -3738,6 +3742,14 @@ const docTemplate = `{
                 },
                 "source_url": {
                     "type": "string"
+                },
+                "stale": {
+                    "description": "True when the content has not changed for longer than stale_after_days.",
+                    "type": "boolean"
+                },
+                "stale_after_days": {
+                    "description": "Days the content may stay unchanged before the list is marked stale.",
+                    "type": "integer"
                 },
                 "tags": {
                     "type": "array",
