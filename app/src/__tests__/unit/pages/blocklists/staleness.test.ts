@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 import type { ModelBlocklist } from "@/api/client/api";
 import {
     anyStale,
+    blocklistDescriptionLayout,
     compareByContentUpdated,
+    descriptionLayout,
     contentUpdatedAt,
     groupStaleInfo,
     mostRecentContentUpdate,
@@ -108,5 +110,26 @@ describe("staleness", () => {
         expect(staleTooltip("2026-07-18T23:30:00Z")).toContain("since Jul 18, 2026.");
         expect(staleTooltip(undefined))
             .toBe("No recent updates from the list's maintainer. The list is still active and keeps blocking.");
+    });
+});
+
+describe("description layout", () => {
+    // tableRef: api-endpoint-behaviour #H9
+    it("keeps three lines on fresh cards", () => {
+        expect(descriptionLayout(false).box).toBe("h-[72px]");
+        expect(blocklistDescriptionLayout(false).box).toBe("h-[72px]");
+    });
+
+    // tableRef: api-endpoint-behaviour #H9
+    it("gives a stale group card's line to the badge row, and one more when its title wraps", () => {
+        expect(descriptionLayout(true).box).toBe("h-[50px]");
+        expect(descriptionLayout(true, true).box).toBe("h-[28px]");
+    });
+
+    // tableRef: api-endpoint-behaviour #H9
+    it("shortens a stale list card only at xl, where the badge gets its own line", () => {
+        const layout = blocklistDescriptionLayout(true);
+        expect(layout.box).toBe("h-[72px] xl:h-[50px]");
+        expect(layout.clamp).toBe("[-webkit-line-clamp:3] xl:[-webkit-line-clamp:2]");
     });
 });

@@ -11,8 +11,8 @@ export const STALE_COPY = {
 /** Anchor of the FAQ item that explains Stale lists. */
 export const STALE_FAQ_ID = "stale-blocklists";
 
-// Cards have fixed heights: a stale card trades its third description line for the badge line,
-// and a card whose title wraps trades one more. Each line is 22px; 72px holds three.
+// Cards have fixed heights: a stale group card trades its third description line for the badge line,
+// and one more when its title wraps. Each line is 22px; 72px holds three.
 const DESCRIPTION_LINES: Record<number, { box: string; clamp: string }> = {
     3: { box: "h-[72px]", clamp: "[-webkit-line-clamp:3]" },
     2: { box: "h-[50px]", clamp: "[-webkit-line-clamp:2]" },
@@ -22,6 +22,14 @@ const DESCRIPTION_LINES: Record<number, { box: string; clamp: string }> = {
 export function descriptionLayout(stale: boolean, titleWraps = false): { box: string; clamp: string } {
     const lines = 3 - (stale ? 1 : 0) - (titleWraps ? 1 : 0);
     return DESCRIPTION_LINES[lines];
+}
+
+// A single list card shares its first footer row with the badge below xl, so only the
+// one-row xl footer gives up a description line.
+const BLOCKLIST_STALE_LINES = { box: "h-[72px] xl:h-[50px]", clamp: "[-webkit-line-clamp:3] xl:[-webkit-line-clamp:2]" };
+
+export function blocklistDescriptionLayout(stale: boolean): { box: string; clamp: string } {
+    return stale ? BLOCKLIST_STALE_LINES : DESCRIPTION_LINES[3];
 }
 
 export interface StaleInfo {

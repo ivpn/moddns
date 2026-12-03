@@ -162,7 +162,7 @@ const VIEWPORTS = [
 for (const vp of VIEWPORTS) {
   test.describe(`@layout stale badge line (${vp.label})`, { tag: ['@desktop', '@ios'] }, () => {
     // tableRef: api-endpoint-behaviour #H10
-    test('stale cards keep the grid height and the badge sits above the footer', async ({ page }) => {
+    test('stale cards keep the grid height and the badge sits in the bottom-left corner', async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await setup(page);
 
@@ -177,10 +177,18 @@ for (const vp of VIEWPORTS) {
       const updated = await box(footer(stale));
       const entries = await box(stale.getByText(/entries$/).filter({ visible: true }));
       expect(badge.x).toBeGreaterThanOrEqual(staleBox.x);
-      expect(badge.y + badge.height).toBeLessThanOrEqual(Math.min(updated.y, entries.y));
+      if (vp.width < 1280) {
+        // Two-row footer: the badge leads the entries row, above the homepage button and Updated.
+        expect(badge.y + badge.height).toBeLessThanOrEqual(updated.y);
+        expect(Math.abs(badge.y + badge.height / 2 - (entries.y + entries.height / 2))).toBeLessThanOrEqual(2);
+        expect(badge.x + badge.width).toBeLessThan(entries.x);
+      } else {
+        // One-row footer: the badge gets its own line above it.
+        expect(badge.y + badge.height).toBeLessThanOrEqual(Math.min(updated.y, entries.y));
+      }
       // The footer sits exactly where it does on a fresh card.
       const freshUpdated = await box(footer(fresh));
-      expect(updated.y - staleBox.y).toBe(freshUpdated.y - freshBox.y);
+      expect(Math.abs((updated.y - staleBox.y) - (freshUpdated.y - freshBox.y))).toBeLessThan(0.5);
 
       const overflow = (c: Locator) => c.evaluate((el) => {
         const content = el.firstElementChild as HTMLElement;

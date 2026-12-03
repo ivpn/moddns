@@ -29,12 +29,12 @@ function getCategoryState(enabledLists: number, totalLists: number): CategorySta
     return "partial";
 }
 
-// The title may take two lines; the description gives up a line so the footer still fits the card.
-function useTitleWraps(ref: React.RefObject<HTMLElement | null>): boolean {
+// On a stale card the badge line leaves room for a two-line title only if the description gives up a line.
+function useTitleWraps(ref: React.RefObject<HTMLElement | null>, enabled: boolean): boolean {
     const [wraps, setWraps] = useState(false);
     useLayoutEffect(() => {
         const el = ref.current;
-        if (!el) return;
+        if (!el || !enabled) return;
         const measure = () => {
             const lineHeight = parseFloat(getComputedStyle(el).lineHeight);
             setWraps(Number.isFinite(lineHeight) && el.offsetHeight > lineHeight * 1.5);
@@ -44,8 +44,8 @@ function useTitleWraps(ref: React.RefObject<HTMLElement | null>): boolean {
         const observer = new ResizeObserver(measure);
         observer.observe(el);
         return () => observer.disconnect();
-    }, [ref]);
-    return wraps;
+    }, [ref, enabled]);
+    return enabled && wraps;
 }
 
 const CategoryCard: React.FC<CategoryCardProps> = ({
@@ -64,7 +64,7 @@ const CategoryCard: React.FC<CategoryCardProps> = ({
 }) => {
     const state = getCategoryState(enabledLists, totalLists);
     const titleRef = useRef<HTMLSpanElement>(null);
-    const titleWraps = useTitleWraps(titleRef);
+    const titleWraps = useTitleWraps(titleRef, stale);
     const layout = descriptionLayout(stale, titleWraps);
 
     const switchBgClass = "data-[state=checked]:bg-[var(--tailwind-colors-rdns-600)]";
@@ -115,17 +115,18 @@ const CategoryCard: React.FC<CategoryCardProps> = ({
                     </div>
                 </div>
 
-                <div className="mt-4 flex flex-col gap-1">
+                <div className="mt-4 flex flex-col gap-[11px]">
                     {stale && (
                         <div className="flex">
                             <StaleBadge since={staleSince} />
                         </div>
                     )}
-                    <div className="flex items-center justify-between gap-2 text-xs text-[var(--tailwind-colors-slate-200)]">
+                    {/* Bottom row: expand trigger + stats */}
+                    <div className="flex items-center justify-between gap-3 text-xs text-[var(--tailwind-colors-slate-200)]">
                         <button
                             type="button"
                             onClick={onExpandToggle}
-                            className="flex shrink-0 items-center gap-1 p-1 whitespace-nowrap text-[var(--tailwind-colors-rdns-600)] hover:text-[var(--tailwind-colors-rdns-500)] transition-colors cursor-pointer"
+                            className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[var(--tailwind-colors-rdns-600)] hover:text-[var(--tailwind-colors-rdns-500)] transition-colors cursor-pointer"
                         >
                             <ChevronDown
                                 className={`h-3.5 w-3.5 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
@@ -134,17 +135,20 @@ const CategoryCard: React.FC<CategoryCardProps> = ({
                                 {totalLists} {totalLists === 1 ? "list" : "lists"}
                             </span>
                         </button>
-                        <span className="truncate" title={`${totalEntries} entries`}>
-                            {totalEntries} entries
-                        </span>
-                    </div>
-                    {lastUpdated && (
-                        <div className="flex justify-end text-xs text-[var(--tailwind-colors-slate-200)] leading-tight">
-                            <span className="truncate" title={`Updated ${lastUpdated}`}>
-                                Updated {lastUpdated}
+                        <div className="flex items-center gap-2 min-w-0">
+                            <span className="shrink-0 whitespace-nowrap" title={`${totalEntries} entries`}>
+                                {totalEntries} entries
                             </span>
+                            {lastUpdated && (
+                                <>
+                                    <span className="hidden sm:inline-block h-3 w-px shrink-0 bg-[var(--tailwind-colors-slate-600)]" />
+                                    <span className="truncate hidden sm:inline" title={`Updated ${lastUpdated}`}>
+                                        {lastUpdated}
+                                    </span>
+                                </>
+                            )}
                         </div>
-                    )}
+                    </div>
                 </div>
             </CardContent>
         </Card>

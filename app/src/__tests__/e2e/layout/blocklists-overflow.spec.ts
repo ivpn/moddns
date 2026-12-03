@@ -67,18 +67,25 @@ for (const vp of VIEWPORTS) {
       //   await expect(firstCard).toHaveScreenshot(`blocklist-card-${vp.label}.png`, { maxDiffPixels: 3000 });
       // }
 
-      const entriesLocator = firstCard.locator('span', { hasText: /entries$/ }).first();
-      const updatedLocator = firstCard.locator('span', { hasText: /^Updated / }).first();
-      await expect(entriesLocator).toBeVisible();
-      await expect(updatedLocator).toBeVisible();
-      const [entriesBox, updatedBox] = await Promise.all([
-        entriesLocator.boundingBox(),
-        updatedLocator.boundingBox(),
-      ]);
-      expect(entriesBox).not.toBeNull();
-      expect(updatedBox).not.toBeNull();
-      if (entriesBox && updatedBox) {
-        expect(updatedBox.y).toBeGreaterThan(entriesBox.y + entriesBox.height - 4);
+      const isBelowXl = vp.width < 1280;
+      if (isBelowXl) {
+        const entriesLocator = firstCard.locator('span', { hasText: /entries$/ }).first();
+        // Mobile/tablet Updated is inside the second row which is `.xl:hidden` parent
+        const updatedLocator = firstCard.locator('.xl\\:hidden span', { hasText: /^Updated / }).first();
+        await expect(entriesLocator).toBeVisible();
+        await expect(updatedLocator).toBeVisible();
+        const [entriesBox, updatedBox] = await Promise.all([
+          entriesLocator.boundingBox(),
+          updatedLocator.boundingBox(),
+        ]);
+        expect(entriesBox).not.toBeNull();
+        expect(updatedBox).not.toBeNull();
+        if (entriesBox && updatedBox) {
+          expect(updatedBox.y).toBeGreaterThan(entriesBox.y + entriesBox.height - 4);
+        }
+      } else {
+        const updatedInline = firstCard.locator('.xl\\:inline', { hasText: /^Updated / }).first();
+        await expect(updatedInline).toBeVisible();
       }
 
       const updatedTextAny = await firstCard.locator('text=/^Updated /').first().innerText();
@@ -120,9 +127,10 @@ test.describe('@layout blocklists no inner horizontal overflow', { tag: ['@deskt
   }
 });
 
-// Real lists have six-digit entry counts and dates like "Updated ~2 months ago". The
-// card footers must show them in full at every grid width, including 4 columns.
-test.describe('@layout blocklist card footers are not truncated', { tag: ['@desktop', '@ios'] }, () => {
+// Real lists have six-digit entry counts and dates like "Updated ~2 months ago". The card
+// footer keeps the develop layout (a long "Updated" may truncate, full text on hover); it must
+// stay inside the fixed-height card, with the Stale badge above the bottom-left control.
+test.describe('@layout blocklist card footers fit the card', { tag: ['@desktop', '@ios'] }, () => {
   const DAY = 24 * 60 * 60 * 1000;
   const changed = new Date(Date.now() - 75 * DAY).toISOString();
   const list = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -152,6 +160,26 @@ test.describe('@layout blocklist card footers are not truncated', { tag: ['@desk
     ],
   };
 
+  // The badge sits directly above the card's bottom-left control (lists toggle or homepage button).
+  async function misplacedBadges(page: import('@playwright/test').Page): Promise<string[]> {
+    return page.evaluate(() => {
+      const bad: string[] = [];
+      document.querySelectorAll('[data-testid="stale-badge"]').forEach((badge) => {
+        if (badge.getClientRects().length === 0) return;
+        const card = badge.closest('[data-testid="blocklist-card"], [data-testid="category-card"]');
+        if (!card) return;
+        const controls = Array.from(card.querySelectorAll('button')).filter(
+          (b) => b !== badge && b.getAttribute('role') !== 'switch' && b.getClientRects().length > 0,
+        );
+        const control = controls[controls.length - 1];
+        const b = badge.getBoundingClientRect();
+        const c = control?.getBoundingClientRect();
+        if (!c || b.bottom > c.top + 1 || Math.abs(b.left - c.left) > 6) bad.push(card.textContent?.slice(0, 30) ?? '');
+      });
+      return bad;
+    });
+  }
+
   async function truncatedFooterText(page: import('@playwright/test').Page): Promise<string[]> {
     return page.evaluate(() => {
       const cards = document.querySelectorAll('[data-testid="blocklist-card"], [data-testid="category-card"]');
@@ -161,9 +189,7 @@ test.describe('@layout blocklist card footers are not truncated', { tag: ['@desk
           const text = el.textContent?.trim() ?? '';
           const visible = el.getClientRects().length > 0;
           if (!visible || !/entries|ago/.test(text)) return;
-          const clippedX = el.scrollWidth > el.clientWidth + 1;
-          const clippedY = el.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom - 4;
-          if (clippedX || clippedY) cut.push(text);
+          if (el.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom - 4) cut.push(text);
         });
       });
       return cut;
@@ -180,10 +206,12 @@ test.describe('@layout blocklist card footers are not truncated', { tag: ['@desk
         await page.goto('/blocklists');
         await expect(page.getByTestId('blocklist-card').first()).toBeVisible();
         expect(await truncatedFooterText(page)).toEqual([]);
+        expect(await misplacedBadges(page)).toEqual([]);
 
         await page.getByRole('tab', { name: 'Categories' }).click();
         await expect(page.getByTestId('category-card').first()).toBeVisible();
         expect(await truncatedFooterText(page)).toEqual([]);
+        expect(await misplacedBadges(page)).toEqual([]);
       });
     }
   }
