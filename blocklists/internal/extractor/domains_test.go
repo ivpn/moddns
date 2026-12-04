@@ -20,7 +20,7 @@ func TestDomainsExtractor_Convert(t *testing.T) {
 			want:  "example.com\nexample.org",
 		},
 		{
-			// specRef: #D20 — hosts-format lines (e.g. blocklistproject/fakenews)
+			// specRef: #D20 - hosts-format lines (e.g. blp_fakenews, a StevenBlack list)
 			// have their leading IP stripped.
 			name:  "hosts format with leading IP",
 			input: "0.0.0.0 evil.com\n127.0.0.1 ads.example.org\nplain.example.net",
