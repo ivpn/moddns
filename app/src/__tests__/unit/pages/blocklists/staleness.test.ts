@@ -127,9 +127,9 @@ describe("description layout", () => {
     });
 
     // tableRef: api-endpoint-behaviour #H9
-    it("shortens a stale list card only at xl, where the badge gets its own line", () => {
+    it("shortens a stale list card only at lg, where the badge gets its own line", () => {
         const layout = blocklistDescriptionLayout(true);
-        expect(layout.box).toBe("h-[72px] xl:h-[50px]");
-        expect(layout.clamp).toBe("[-webkit-line-clamp:3] xl:[-webkit-line-clamp:2]");
+        expect(layout.box).toBe("h-[72px] lg:h-[50px]");
+        expect(layout.clamp).toBe("[-webkit-line-clamp:3] lg:[-webkit-line-clamp:2]");
     });
 });

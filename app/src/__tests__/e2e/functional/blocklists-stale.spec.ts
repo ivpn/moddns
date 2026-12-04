@@ -177,8 +177,8 @@ for (const vp of VIEWPORTS) {
       const updated = await box(footer(stale));
       const entries = await box(stale.getByText(/entries$/).filter({ visible: true }));
       expect(badge.x).toBeGreaterThanOrEqual(staleBox.x);
-      if (vp.width < 1280) {
-        // Two-row footer: the badge leads the entries row, above the homepage button and Updated.
+      if (vp.width < 1024) {
+        // Two-row footer (below lg): the badge leads the entries row, above the homepage button and Updated.
         expect(badge.y + badge.height).toBeLessThanOrEqual(updated.y);
         expect(Math.abs(badge.y + badge.height / 2 - (entries.y + entries.height / 2))).toBeLessThanOrEqual(2);
         expect(badge.x + badge.width).toBeLessThan(entries.x);
@@ -198,6 +198,18 @@ for (const vp of VIEWPORTS) {
       expect(await overflow(groupCard(page, 'Hagezi Native Trackers'))).toBeLessThanOrEqual(await overflow(fresh));
       const groupBox = await box(groupCard(page, 'Hagezi Native Trackers'));
       expect(groupBox.height).toBe(freshBox.height);
+
+      if (vp.width < 1024) {
+        // The homepage button's touch target reaches up to the badge row; a tap on the
+        // badge's bottom edge must still land on the badge.
+        const hit = await stale.getByTestId('stale-badge').evaluate((el) => {
+          // elementFromPoint only sees the viewport.
+          el.scrollIntoView({ block: 'center' });
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 1));
+        });
+        expect(hit).toBe(true);
+      }
     });
   });
 }

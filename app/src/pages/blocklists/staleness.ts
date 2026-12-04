@@ -24,9 +24,9 @@ export function descriptionLayout(stale: boolean, titleWraps = false): { box: st
     return DESCRIPTION_LINES[lines];
 }
 
-// A single list card shares its first footer row with the badge below xl, so only the
-// one-row xl footer gives up a description line.
-const BLOCKLIST_STALE_LINES = { box: "h-[72px] xl:h-[50px]", clamp: "[-webkit-line-clamp:3] xl:[-webkit-line-clamp:2]" };
+// A single list card shares its first footer row with the badge below lg, so only the
+// one-row lg footer gives up a description line.
+const BLOCKLIST_STALE_LINES = { box: "h-[72px] lg:h-[50px]", clamp: "[-webkit-line-clamp:3] lg:[-webkit-line-clamp:2]" };
 
 export function blocklistDescriptionLayout(stale: boolean): { box: string; clamp: string } {
     return stale ? BLOCKLIST_STALE_LINES : DESCRIPTION_LINES[3];
