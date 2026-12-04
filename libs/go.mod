@@ -8,7 +8,7 @@ require (
 	github.com/getsentry/sentry-go/zerolog v0.31.1
 	github.com/oschwald/geoip2-golang/v2 v2.4.0
 	github.com/redis/go-redis/v9 v9.7.3
-	github.com/rs/zerolog v1.34.0
+	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 	gopkg.in/yaml.v3 v3.0.1
 )
