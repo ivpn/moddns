@@ -26,10 +26,10 @@ its own license (see the source repos).
 | steven_black.txt | steven_black_ads_malware | StevenBlack | https://github.com/StevenBlack/hosts |
 | blp.txt | blp_gambling | Domains | https://github.com/blocklistproject/Lists (alt-version/gambling-nl.txt) |
 | blp_fakenews.txt | blp_fakenews | Domains | https://github.com/StevenBlack/hosts (alternates/fakenews-only/hosts, hosts format) |
-| ut1.txt | ut1_gaming | Domains | https://github.com/olbat/ut1-blacklists (games/domains) |
+| ut1.txt | ut1_gaming | Domains | https://github.com/cbuijs/ut1 (games/domains) |
 | shadowwhisperer.txt | shadowwhisperer_dating | Domains | https://github.com/ShadowWhisperer/BlockLists (RAW/Dating) |
 | hagezi_tif.txt | hagezi_threat_intelligence_feeds_full | Hagezi | https://github.com/hagezi/dns-blocklists (domains/tif.txt, security) |
 | hagezi_nsfw.txt | hagezi_nsfw | Hagezi | https://github.com/hagezi/dns-blocklists (wildcard/nsfw-onlydomains.txt) |
 | blp_drugs.txt | blp_drugs | Domains | https://github.com/blocklistproject/Lists (alt-version/drugs-nl.txt) |
-| ut1_dating.txt | ut1_dating | Domains | https://github.com/olbat/ut1-blacklists (dating/domains) |
+| ut1_dating.txt | ut1_dating | Domains | https://github.com/cbuijs/ut1 (dating/domains) |
 | shadowwhisperer_tunnels.txt | shadowwhisperer_tunnels | Domains | https://github.com/ShadowWhisperer/BlockLists (RAW/Tunnels) |
