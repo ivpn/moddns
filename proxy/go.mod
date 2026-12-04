@@ -3,7 +3,7 @@ module github.com/ivpn/dns/proxy
 go 1.26.11
 
 require (
-	github.com/AdguardTeam/dnsproxy v0.83.2
+	github.com/AdguardTeam/dnsproxy v0.86.0
 	github.com/AdguardTeam/golibs v0.35.13
 	github.com/Shopify/toxiproxy/v2 v2.12.0
 	github.com/getsentry/sentry-go/zerolog v0.31.1
