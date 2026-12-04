@@ -119,7 +119,7 @@ func (s *Service) ProcessBlocklist(metadata model.BlocklistMetadata) (*model.Blo
 	s.Metrics.RecordDuration(source, time.Since(start))
 	if err != nil {
 		s.Metrics.RecordUpdate(source, metrics.StatusFailure)
-		s.exportStoredContentAge(source)
+		s.afterFailedRefresh(metadata)
 		return nil, err
 	}
 	s.Metrics.RecordUpdate(source, metrics.StatusSuccess)

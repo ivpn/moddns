@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -192,6 +193,133 @@ func TestProcessBlocklist_FailureExportsStoredContentAge(t *testing.T) {
 	}
 	if got := m.staleAfter["blp_e"]; got != 30*24*time.Hour {
 		t.Errorf("stale-after gauge = %v, want 720h", got)
+	}
+}
+
+// specRef: #K10 - metadata published before the freshness fields existed gets
+// them from a refresh that keeps failing: the content time is the stored
+// upstream date of the content still served, and the threshold comes from the
+// source. A list frozen by the shrink gate is then reported Stale.
+func TestProcessBlocklist_RejectedRefreshBackfillsPreFeatureFreshness(t *testing.T) {
+	header := ""
+	body := "only.example.com\n"
+	url := serveList(t, &header, &body)
+
+	published := time.Date(2026, 6, 23, 11, 49, 48, 0, time.UTC)
+	stored := []model.BlocklistMetadata{{BlocklistID: "blp_crypto", Entries: 23728, LastModified: published}}
+	m := newFreshnessMetrics()
+	svc, store := newCoordService(m, nil, stored)
+	src := coordSource("blp_crypto", "0 * * * *", url)
+	src.StaleAfterDays = 30
+
+	if _, err := svc.ProcessBlocklist(src); err == nil {
+		t.Fatal("shrunken list was published")
+	}
+	if len(store.upserted) != 0 {
+		t.Errorf("rejected swap upserted metadata: %+v", store.upserted)
+	}
+	want := model.BlocklistMetadata{BlocklistID: "blp_crypto", ContentChangedAt: published, StaleAfterDays: 30}
+	if len(store.backfilled) != 1 || !reflect.DeepEqual(store.backfilled[0], want) {
+		t.Fatalf("backfilled = %+v, want [%+v]", store.backfilled, want)
+	}
+	if got := m.contentChanged["blp_crypto"]; !got.Equal(published) {
+		t.Errorf("content-changed gauge = %v, want %v", got, published)
+	}
+	if got := m.staleAfter["blp_crypto"]; got != 30*24*time.Hour {
+		t.Errorf("stale-after gauge = %v, want 720h", got)
+	}
+}
+
+// specRef: #K10 - once the fields hold the backfilled values, further failed
+// refreshes do not write them again.
+func TestProcessBlocklist_RejectedRefreshBackfillsOnlyOnChange(t *testing.T) {
+	header := ""
+	body := "# nothing here\n"
+	url := serveList(t, &header, &body)
+
+	published := time.Date(2026, 6, 23, 11, 49, 48, 0, time.UTC)
+	svc, store := newCoordService(newFreshnessMetrics(), nil, []model.BlocklistMetadata{{BlocklistID: "blp_c", Entries: 100, LastModified: published}})
+	src := coordSource("blp_c", "0 * * * *", url)
+	src.StaleAfterDays = 30
+
+	for i := 0; i < 2; i++ {
+		if _, err := svc.ProcessBlocklist(src); err == nil {
+			t.Fatal("empty list was published")
+		}
+	}
+	if len(store.backfilled) != 1 {
+		t.Fatalf("backfilled %d times, want once: %+v", len(store.backfilled), store.backfilled)
+	}
+
+	// A changed threshold in the source is written again.
+	src.StaleAfterDays = 90
+	if _, err := svc.ProcessBlocklist(src); err == nil {
+		t.Fatal("empty list was published")
+	}
+	if len(store.backfilled) != 2 || store.backfilled[1].StaleAfterDays != 90 {
+		t.Fatalf("threshold change not backfilled: %+v", store.backfilled)
+	}
+}
+
+// specRef: #K10 - without a stored upstream date the content time is our
+// last publish of the content.
+func TestProcessBlocklist_RejectedRefreshBackfillsFromLastPublish(t *testing.T) {
+	header := ""
+	body := "# nothing here\n"
+	url := serveList(t, &header, &body)
+
+	published := time.Date(2026, 5, 2, 8, 0, 0, 0, time.UTC)
+	svc, store := newCoordService(newFreshnessMetrics(), nil, []model.BlocklistMetadata{{BlocklistID: "blp_u", Entries: 100, UpdatedAt: published}})
+	src := coordSource("blp_u", "0 * * * *", url)
+	src.StaleAfterDays = 90
+
+	if _, err := svc.ProcessBlocklist(src); err == nil {
+		t.Fatal("empty list was published")
+	}
+	want := model.BlocklistMetadata{BlocklistID: "blp_u", ContentChangedAt: published, StaleAfterDays: 90}
+	if len(store.backfilled) != 1 || !reflect.DeepEqual(store.backfilled[0], want) {
+		t.Fatalf("backfilled = %+v, want [%+v]", store.backfilled, want)
+	}
+}
+
+// specRef: #K10 - with neither date only the threshold is backfilled; the
+// content time stays unknown rather than claiming now.
+func TestProcessBlocklist_RejectedRefreshWithoutDateBackfillsThresholdOnly(t *testing.T) {
+	header := ""
+	body := "# nothing here\n"
+	url := serveList(t, &header, &body)
+
+	svc, store := newCoordService(newFreshnessMetrics(), nil, []model.BlocklistMetadata{{BlocklistID: "blp_n", Entries: 100}})
+	src := coordSource("blp_n", "0 * * * *", url)
+	src.StaleAfterDays = 90
+
+	if _, err := svc.ProcessBlocklist(src); err == nil {
+		t.Fatal("empty list was published")
+	}
+	want := model.BlocklistMetadata{BlocklistID: "blp_n", StaleAfterDays: 90}
+	if len(store.backfilled) != 1 || !reflect.DeepEqual(store.backfilled[0], want) {
+		t.Fatalf("backfilled = %+v, want [%+v]", store.backfilled, want)
+	}
+}
+
+// specRef: #K6 #K10 - metadata that already carries a content hash is never
+// backfilled: a failed refresh leaves its freshness fields as published.
+func TestProcessBlocklist_RejectedRefreshKeepsPublishedFreshness(t *testing.T) {
+	header := ""
+	body := "# nothing here\n"
+	url := serveList(t, &header, &body)
+
+	earlier := time.Date(2026, 9, 3, 0, 0, 0, 0, time.UTC)
+	stored := []model.BlocklistMetadata{{BlocklistID: "blp_p", Entries: 100, ContentHash: "h", ContentChangedAt: earlier, StaleAfterDays: 30}}
+	svc, store := newCoordService(newFreshnessMetrics(), nil, stored)
+	src := coordSource("blp_p", "0 * * * *", url)
+	src.StaleAfterDays = 180
+
+	if _, err := svc.ProcessBlocklist(src); err == nil {
+		t.Fatal("empty list was published")
+	}
+	if len(store.backfilled) != 0 {
+		t.Errorf("published freshness backfilled: %+v", store.backfilled)
 	}
 }
 
