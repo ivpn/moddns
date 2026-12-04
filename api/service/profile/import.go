@@ -273,9 +273,12 @@ func (p *ProfileService) importOneProfile(
 	// specRef: V8, V9 -- validate blocklists and services against their catalogs;
 	// missing IDs produce a warning and are dropped from the imported profile.
 	if ep.Settings != nil && ep.Settings.Privacy != nil {
-		validBlocklists, blocklistWarnings := p.filterCatalogRefs(
+		validBlocklists, blocklistWarnings, err := p.filterCatalogRefs(
 			ctx, ep.Settings.Privacy.Blocklists, "blocklist",
 		)
+		if err != nil {
+			return "", nil, err
+		}
 		settings.Privacy.Blocklists = validBlocklists
 		warnings = append(warnings, blocklistWarnings...)
 
@@ -396,30 +399,33 @@ func (p *ProfileService) mapExportedSettings(src *model.ExportedSettings) *model
 	return s
 }
 
-// filterCatalogRefs checks each blocklist ID against the catalog.
-// IDs present in the catalog are returned in validIDs;
-// missing IDs produce a warning entry and are dropped.
-// Decision: warn-and-skip on missing; the import still succeeds.
+// filterCatalogRefs checks the blocklist IDs against the catalog in one query.
+// IDs present in the catalog are returned in validIDs, in order and each once;
+// missing IDs produce one warning entry each and are dropped.
+// Decision: warn-and-skip on missing; the import still succeeds. A failed
+// lookup fails the import, so a database error never drops the lists.
 // specRef: V8
 func (p *ProfileService) filterCatalogRefs(
 	ctx context.Context,
 	ids []string,
 	kind string,
-) (validIDs []string, warnings []string) {
-	validIDs = make([]string, 0, len(ids))
-	warnings = make([]string, 0)
-	for _, id := range ids {
-		fltr := map[string]any{"blocklist_id": id}
-		results, err := p.BlocklistService.GetBlocklist(ctx, fltr, "")
-		if err != nil || len(results) == 0 {
-			warnings = append(warnings, fmt.Sprintf(
-				"%s '%s' is not in the catalog -- skipped", kind, id,
-			))
-			continue
-		}
-		validIDs = append(validIDs, id)
+) (validIDs []string, warnings []string, err error) {
+	found, missing, err := p.BlocklistService.Resolve(ctx, ids)
+	if err != nil {
+		log.Ctx(ctx).Err(err).Int("blocklists", len(ids)).Msg("import: blocklist catalog lookup failed")
+		return nil, nil, ErrBlocklistCatalogUnavailable
 	}
-	return validIDs, warnings
+	validIDs = make([]string, 0, len(found))
+	warnings = make([]string, 0, len(missing))
+	for _, id := range missing {
+		warnings = append(warnings, fmt.Sprintf(
+			"%s '%s' is not in the catalog -- skipped", kind, id,
+		))
+	}
+	for _, b := range found {
+		validIDs = append(validIDs, b.BlocklistID)
+	}
+	return validIDs, warnings, nil
 }
 
 // filterServiceRefs validates each service ID against the services catalog.

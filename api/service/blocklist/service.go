@@ -35,3 +35,33 @@ func (p *BlocklistService) GetBlocklist(ctx context.Context, filter map[string]a
 	}
 	return blocklists, nil
 }
+
+// Resolve looks up blocklist IDs in one query. It returns the matching catalog
+// entries in request order, each once, and the requested IDs that match no
+// entry, each once.
+func (p *BlocklistService) Resolve(ctx context.Context, ids []string) (found []*model.Blocklist, missing []string, err error) {
+	if len(ids) == 0 {
+		return nil, nil, nil
+	}
+	catalog, err := p.GetBlocklist(ctx, map[string]any{"blocklist_ids": ids}, "")
+	if err != nil {
+		return nil, nil, err
+	}
+	byID := make(map[string]*model.Blocklist, len(catalog))
+	for _, b := range catalog {
+		byID[b.BlocklistID] = b
+	}
+	seen := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		if b, ok := byID[id]; ok {
+			found = append(found, b)
+		} else {
+			missing = append(missing, id)
+		}
+	}
+	return found, missing, nil
+}

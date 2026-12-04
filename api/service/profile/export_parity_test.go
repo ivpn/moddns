@@ -247,11 +247,13 @@ func TestExport_Import_Export_RoundTripEquality(t *testing.T) {
 		})).Return(nil).Once()
 	imp.cache.On("AddCustomRules", mock.Anything, "fresh-rt-id",
 		mock.AnythingOfType("[]*model.CustomRule")).Return(nil).Once()
+	catalog := make([]*model.Blocklist, 0, len(src.Settings.Privacy.Blocklists))
 	for _, blID := range src.Settings.Privacy.Blocklists {
-		imp.blocklistRepo.On("Get", mock.Anything,
-			map[string]any{"blocklist_id": blID}, "updated").
-			Return([]*model.Blocklist{{BlocklistID: blID}}, nil).Once()
+		catalog = append(catalog, &model.Blocklist{BlocklistID: blID})
 	}
+	imp.blocklistRepo.On("Get", mock.Anything,
+		map[string]any{"blocklist_ids": src.Settings.Privacy.Blocklists}, "updated").
+		Return(catalog, nil).Once()
 
 	result, err := imp.svc.Import(context.Background(), "acct-b",
 		profile.ImportModeCreateNew, env1, ptr("secret"), nil, nil)

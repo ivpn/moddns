@@ -82,6 +82,30 @@ func TestHandleError(t *testing.T) {
 			expectedError:  ErrInvalidRequestBody.Error(),
 		},
 		{
+			// specRef: api-endpoint-behaviour.md H2
+			name:           "Blocklist already enabled",
+			err:            profile.ErrBlocklistAlreadyEnabled,
+			errMsg:         "Failed to enable blocklists",
+			expectedStatus: 400,
+			expectedError:  profile.ErrBlocklistAlreadyEnabled.Error(),
+		},
+		{
+			// specRef: api-endpoint-behaviour.md H2
+			name:           "Blocklist not found",
+			err:            profile.ErrBlocklistNotFound,
+			errMsg:         "Failed to enable blocklists",
+			expectedStatus: 400,
+			expectedError:  profile.ErrBlocklistNotFound.Error(),
+		},
+		{
+			// specRef: account-export-import-behaviour.md V8
+			name:           "Blocklist catalog unavailable",
+			err:            profile.ErrBlocklistCatalogUnavailable,
+			errMsg:         profile.ErrBlocklistCatalogUnavailable.Error(),
+			expectedStatus: 503,
+			expectedError:  profile.ErrBlocklistCatalogUnavailable.Error(),
+		},
+		{
 			name:           "Unhandled Error",
 			err:            errors.New("Unhandled error"),
 			errMsg:         "An unexpected error occurred",
