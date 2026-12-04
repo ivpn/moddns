@@ -369,9 +369,6 @@ const buildRouterTabs = (deps: RoutersGuideDeps): RouterTabDef[] => [
                 <div>
                     <CodeBlock value={buildOpenWrtCommands(deps)} />
                 </div>
-                <div className="text-xs text-[var(--tailwind-colors-slate-400)] leading-relaxed">
-                    The system log may show <code className="font-mono">possible DNS-rebind attack detected</code> for domains modDNS blocks. This is expected and harmless: blocked domains are answered with <code className="font-mono">0.0.0.0</code>, which OpenWrt's rebind protection filters out.
-                </div>
                 <StampsCrossLink />
             </div>
         )
