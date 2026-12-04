@@ -9,8 +9,6 @@ answer (Q5), so the guide must leave the bootstrap to resolvers that do.
 from __future__ import annotations
 
 import pytest
-from dns.message import Message
-from dns.rcode import NOERROR
 from dns.rdatatype import A
 
 from libs.constants import RESOLVABLE_TEST_DOMAIN
@@ -30,15 +28,6 @@ def router(request) -> OpenWrtRouter:
     r = OpenWrtRouter(request.param, _ROUTERS[request.param](cfg))
     r.wait_ready()
     return r
-
-
-def blocked_behind_router(resp: Message) -> bool:
-    """What a LAN client sees when modDNS blocks: dnsmasq's rebind protection
-    (on by default) strips the 0.0.0.0 answer, leaving NOERROR with no address.
-    Any resolver other than modDNS answers the nonexistent name with NXDOMAIN."""
-    if is_blocked(resp):
-        return True
-    return resp.rcode() == NOERROR and not any(rrset.rdtype == A for rrset in resp.answer)
 
 
 def apply_guide(router: OpenWrtRouter, pid: str) -> str:
@@ -77,8 +66,11 @@ class TestOpenWrtGuide:
         await user.wait_for(pid, domain, A, is_blocked)
 
         out = apply_guide(router, pid)
-        resp = router.wait_until(domain, blocked_behind_router)
-        assert blocked_behind_router(resp), (
-            f"{domain} was not blocked via {router.name} (rcode={resp.rcode()}, answer={resp.answer})"
-            f"\n--- guide output ---\n{out}\n--- log ---\n{router.log()}"
-        )
+        # dnsmasq hands the 0.0.0.0 / :: block answers to the LAN only with rebind_localhost on, the OpenWrt default.
+        assert router.uci_get("dhcp.@dnsmasq[0].rebind_localhost") == "1", f"{router.name} no longer defaults to rebind_localhost '1'"
+        for rdtype in ("A", "AAAA"):
+            resp = router.wait_until(domain, is_blocked, rdtype=rdtype)
+            assert is_blocked(resp), (
+                f"{domain} {rdtype} was not blocked via {router.name} (rcode={resp.rcode()}, answer={resp.answer})"
+                f"\n--- guide output ---\n{out}\n--- log ---\n{router.log()}"
+            )
