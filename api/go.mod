@@ -17,7 +17,7 @@ require (
 	github.com/redis/go-redis/v9 v9.7.3
 	github.com/rs/zerolog v1.34.0
 	github.com/sendgrid/rest v2.6.9+incompatible
-	github.com/sendgrid/sendgrid-go v3.14.0+incompatible
+	github.com/sendgrid/sendgrid-go v3.16.1+incompatible
 	github.com/spf13/cast v1.6.0
 	github.com/swaggo/swag v1.16.3
 	github.com/teris-io/shortid v0.0.0-20220617161101-71ec9f2aa569
