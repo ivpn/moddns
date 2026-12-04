@@ -9,6 +9,7 @@
     "kind": "category",
     "category": "clickbait",
     "tags": ["category", "clickbait", "steven_black"],
-    "schedule": "48 * * * *"
+    "schedule": "48 * * * *",
+    "stale_after_days": 30
   }
 ]

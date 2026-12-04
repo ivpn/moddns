@@ -9,6 +9,7 @@
     "kind": "category",
     "category": "gaming",
     "tags": ["category", "gaming", "ut1"],
-    "schedule": "34 * * * *"
+    "schedule": "34 * * * *",
+    "stale_after_days": 180
   }
 ]

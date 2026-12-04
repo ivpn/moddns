@@ -11,6 +11,7 @@ import AuthFooter from "@/components/auth/AuthFooter";
 import { parseDnsServerLocations, firstAddress } from "@/lib/dnsServerLocations";
 import { LINKS } from "@/pages/landing/links";
 import { passkeyVerificationDeadline } from "@/lib/passkeyVerification";
+import { STALE_FAQ_ID } from "@/pages/blocklists/staleness";
 
 interface FAQItemProps {
     /** Anchor id; a URL with this hash opens the item and scrolls to it. */
@@ -121,7 +122,7 @@ function FAQSection({ title, children, globalToggleSignal, globalToggleState }: 
     );
 }
 
-const FAQ_LAST_UPDATED = 'November 27, 2026';
+const FAQ_LAST_UPDATED = 'December 2, 2026';
 
 // The base stylesheet colours every <a>; only an important utility overrides it.
 const LINK_CLASS = "!underline !text-[var(--tailwind-colors-rdns-600)] hover:!text-[var(--tailwind-colors-rdns-700)]";
@@ -417,6 +418,14 @@ export default function FAQ(): JSX.Element {
         <div className="space-y-2">
             <p>modDNS is included in the IVPN Plus and IVPN Pro Suite plans. There is no standalone modDNS subscription, and it is not part of the IVPN Standard plan. See <a href={LINKS.pricing} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>ivpn.net/pricing</a> for current plans.</p>
             <p>Once you have an eligible IVPN plan, start modDNS from your IVPN account area. IVPN sends you to a one-time signup link where you create your modDNS login with an email and password or a passkey. Your modDNS access then follows your IVPN subscription automatically.</p>
+        </div>
+    );
+
+    const staleBlocklists = (
+        <div className="space-y-2">
+            <p>The blocklists you can enable in modDNS are maintained by independent projects. We check every list for changes automatically. If a list's content hasn't changed for longer than is normal for that list, it is marked Stale. Each list has its own expectation: large ad and tracker lists change daily, while some category lists change only a few times a year.</p>
+            <p>A Stale list keeps working. It stays enabled in your profiles and still blocks every domain it contains, so you don't need to do anything. If you would like more coverage in the same area, you can enable an additional list next to it.</p>
+            <p>The label disappears automatically when the list is updated again. We review our blocklist sources regularly.</p>
         </div>
     );
 
@@ -824,6 +833,11 @@ export default function FAQ(): JSX.Element {
                 <FAQItem
                     question="Will blocklists break websites?"
                     answer="Some aggressive blocklists may occasionally block legitimate content. Start with 'Basic' protection and gradually add more comprehensive lists. You can always disable specific lists if you encounter issues."
+                />
+                <FAQItem
+                    id={STALE_FAQ_ID}
+                    question="Is a Stale blocklist still protecting me?"
+                    answer={staleBlocklists}
                 />
             </FAQSection>
 

@@ -67,11 +67,11 @@ for (const vp of VIEWPORTS) {
       //   await expect(firstCard).toHaveScreenshot(`blocklist-card-${vp.label}.png`, { maxDiffPixels: 3000 });
       // }
 
-      const isBelowXl = vp.width < 1280;
-      if (isBelowXl) {
+      const isBelowLg = vp.width < 1024;
+      if (isBelowLg) {
         const entriesLocator = firstCard.locator('span', { hasText: /entries$/ }).first();
-        // Mobile/tablet Updated is inside the second row which is `.xl:hidden` parent
-        const updatedLocator = firstCard.locator('.xl\\:hidden span', { hasText: /^Updated / }).first();
+        // Mobile/tablet Updated is inside the second row which is `.lg:hidden` parent
+        const updatedLocator = firstCard.locator('.lg\\:hidden span', { hasText: /^Updated / }).first();
         await expect(entriesLocator).toBeVisible();
         await expect(updatedLocator).toBeVisible();
         const [entriesBox, updatedBox] = await Promise.all([
@@ -84,7 +84,7 @@ for (const vp of VIEWPORTS) {
           expect(updatedBox.y).toBeGreaterThan(entriesBox.y + entriesBox.height - 4);
         }
       } else {
-        const updatedInline = firstCard.locator('.xl\\:inline', { hasText: /^Updated / }).first();
+        const updatedInline = firstCard.locator('.lg\\:inline', { hasText: /^Updated / }).first();
         await expect(updatedInline).toBeVisible();
       }
 
@@ -124,5 +124,143 @@ test.describe('@layout blocklists no inner horizontal overflow', { tag: ['@deskt
       const overflow = await maxRightOverflow(page);
       expect(overflow).toBeLessThanOrEqual(1);
     });
+  }
+});
+
+// Real lists have six-digit entry counts and dates like "Updated ~2 months ago". The card
+// footer keeps the develop layout (a long "Updated" may truncate, full text on hover); it must
+// stay inside the fixed-height card, with the Stale badge above the bottom-left control.
+test.describe('@layout blocklist card footers fit the card', { tag: ['@desktop', '@ios'] }, () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const changed = new Date(Date.now() - 75 * DAY).toISOString();
+  const list = (id: string, extra: Record<string, unknown> = {}) => ({
+    blocklist_id: id,
+    name: `List ${id}`,
+    description: 'Blocks ads, trackers and telemetry across many sites and apps, long enough to fill the card.',
+    homepage: 'https://example.com',
+    entries: 412345,
+    last_modified: changed,
+    content_changed_at: changed,
+    stale: true,
+    stale_after_days: 30,
+    kind: 'general',
+    tags: [],
+    ...extra,
+  });
+  const catalogs = {
+    stale: [
+      ...['a', 'b', 'c', 'd'].map((id) => list(id)),
+      ...['apple', 'samsung'].map((v) => list(`hagezi_native_${v}`, { tags: ['hagezi', 'native'] })),
+      ...['gambling', 'dating', 'gaming', 'drugs'].map((c) => list(`cat-${c}`, { kind: 'category', category: c })),
+    ],
+    fresh: [
+      ...['a', 'b', 'c', 'd'].map((id) => list(id, { stale: false, content_changed_at: new Date().toISOString() })),
+      ...['apple', 'samsung'].map((v) => list(`hagezi_native_${v}`, { tags: ['hagezi', 'native'], stale: false })),
+      ...['gambling', 'dating', 'gaming', 'drugs'].map((c) => list(`cat-${c}`, { kind: 'category', category: c, stale: false })),
+    ],
+    // A stale and a fresh list card share a row with the Hagezi Native group card at
+    // every multi-column width: three cards fit one row of the 3- and 4-column grids.
+    mixed: [
+      ...['a', 'b'].map((id, i) => list(id, i % 2 ? { stale: false, content_changed_at: new Date().toISOString() } : {})),
+      ...['apple', 'samsung'].map((v) => list(`hagezi_native_${v}`, { tags: ['hagezi', 'native'] })),
+      ...['gambling', 'dating', 'gaming', 'drugs'].map((c, i) => list(`cat-${c}`, { kind: 'category', category: c, stale: i % 2 === 0 })),
+    ],
+  };
+
+  // The badge sits directly above the card's bottom-left control (lists toggle or homepage button).
+  async function misplacedBadges(page: import('@playwright/test').Page): Promise<string[]> {
+    return page.evaluate(() => {
+      const bad: string[] = [];
+      document.querySelectorAll('[data-testid="stale-badge"]').forEach((badge) => {
+        if (badge.getClientRects().length === 0) return;
+        const card = badge.closest('[data-testid="blocklist-card"], [data-testid="category-card"]');
+        if (!card) return;
+        const controls = Array.from(card.querySelectorAll('button')).filter(
+          (b) => b !== badge && b.getAttribute('role') !== 'switch' && b.getClientRects().length > 0,
+        );
+        const control = controls[controls.length - 1];
+        const b = badge.getBoundingClientRect();
+        const c = control?.getBoundingClientRect();
+        // Vertical position is the visible icon: below lg the homepage button keeps a 44px
+        // touch target centred on its 16px row, so its box reaches above the icon.
+        const icon = control?.querySelector('svg')?.getBoundingClientRect() ?? c;
+        if (!c || !icon || b.bottom > icon.top + 1 || Math.abs(b.left - c.left) > 6) bad.push(card.textContent?.slice(0, 30) ?? '');
+      });
+      return bad;
+    });
+  }
+
+  async function truncatedFooterText(page: import('@playwright/test').Page): Promise<string[]> {
+    return page.evaluate(() => {
+      const cards = document.querySelectorAll('[data-testid="blocklist-card"], [data-testid="category-card"]');
+      const cut: string[] = [];
+      cards.forEach((card) => {
+        card.querySelectorAll('span').forEach((el) => {
+          const text = el.textContent?.trim() ?? '';
+          const visible = el.getClientRects().length > 0;
+          if (!visible || !/entries|ago/.test(text)) return;
+          if (el.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom - 4) cut.push(text);
+        });
+      });
+      return cut;
+    });
+  }
+
+  // Cards in one grid row end their footer text on the same line, inside the card's padding box,
+  // and a Stale badge sits at the same height in every card of the row.
+  async function rowMisalignment(page: import('@playwright/test').Page): Promise<string[]> {
+    return page.evaluate(() => {
+      const rows = new Map<number, { name: string; text: number; badge: number | null }[]>();
+      const bad: string[] = [];
+      document.querySelectorAll<HTMLElement>('[data-testid="blocklist-card"], [data-testid="category-card"]').forEach((card) => {
+        if (card.getClientRects().length === 0) return;
+        const r = card.getBoundingClientRect();
+        const footer = card.firstElementChild?.lastElementChild;
+        if (!footer) return;
+        // Visible ink only: text leaves and icons, not wrappers around a button's touch target.
+        const leaves = Array.from(footer.querySelectorAll('span, svg')).filter((e) => e.getClientRects().length > 0 && (e.tagName.toLowerCase() === 'svg' || e.children.length === 0));
+        const name = card.textContent?.slice(0, 30) ?? '';
+        if (leaves.length === 0) {
+          bad.push(`${name}: no visible footer text`);
+          return;
+        }
+        const text = Math.max(...leaves.map((e) => e.getBoundingClientRect().bottom)) - r.top;
+        const cs = getComputedStyle(card);
+        const inner = r.height - parseFloat(cs.paddingBottom) - parseFloat(cs.borderBottomWidth);
+        if (text > inner + 0.5) bad.push(`${name}: footer ${text - inner}px into the padding`);
+        const badge = card.querySelector('[data-testid="stale-badge"]');
+        const top = Math.round(r.top);
+        rows.set(top, [...(rows.get(top) ?? []), { name, text, badge: badge ? badge.getBoundingClientRect().top - r.top : null }]);
+      });
+      rows.forEach((cards) => {
+        const texts = cards.map((c) => c.text);
+        if (Math.max(...texts) - Math.min(...texts) > 0.5) bad.push(`footers ${texts.join('/')}: ${cards.map((c) => c.name).join(' | ')}`);
+        const badges = cards.map((c) => c.badge).filter((b): b is number => b !== null);
+        if (badges.length && Math.max(...badges) - Math.min(...badges) > 0.5) bad.push(`badges ${badges.join('/')}`);
+      });
+      return bad;
+    });
+  }
+
+  for (const [kind, catalog] of Object.entries(catalogs)) {
+    for (const width of [390, 768, 1024, 1280, 1440, 1600]) {
+      test(`entries and update time fit at ${width}px (${kind})`, async ({ page }) => {
+        await registerMocks(page, { authenticated: true });
+        await page.route(/\/api\/v1\/blocklists(\/?|\?.*)$/i, (route) =>
+          route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(catalog) }));
+        await page.setViewportSize({ width, height: 1000 });
+        await page.goto('/blocklists');
+        await expect(page.getByTestId('blocklist-card').first()).toBeVisible();
+        expect(await truncatedFooterText(page)).toEqual([]);
+        expect(await misplacedBadges(page)).toEqual([]);
+        expect(await rowMisalignment(page)).toEqual([]);
+
+        await page.getByRole('tab', { name: 'Categories' }).click();
+        await expect(page.getByTestId('category-card').first()).toBeVisible();
+        expect(await truncatedFooterText(page)).toEqual([]);
+        expect(await misplacedBadges(page)).toEqual([]);
+        expect(await rowMisalignment(page)).toEqual([]);
+      });
+    }
   }
 });

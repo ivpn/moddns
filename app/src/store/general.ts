@@ -29,6 +29,8 @@ interface AppState {
   setVerificationBannerDismissed: (dismissed: boolean) => void;
   blocklistsAlertDismissed: boolean; // persisted dismissal of the blocklists alert
   setBlocklistsAlertDismissed: (dismissed: boolean) => void;
+  staleBlocklistsBannerDismissed: boolean; // persisted dismissal of the Stale blocklists notice; per device, not per account
+  setStaleBlocklistsBannerDismissed: (dismissed: boolean) => void;
   customRulesAlertDismissed: boolean; // persisted dismissal of the custom rules alert
   setCustomRulesAlertDismissed: (dismissed: boolean) => void;
   logsExpandHintDismissed: boolean; // persisted dismissal of the one-time "tap a row" logs hint
@@ -72,6 +74,7 @@ const partialize = (state: AppState) => ({
   activeProfileId: state.activeProfile?.id ?? state.activeProfileId,
   verificationBannerDismissed: state.verificationBannerDismissed,
   blocklistsAlertDismissed: state.blocklistsAlertDismissed,
+  staleBlocklistsBannerDismissed: state.staleBlocklistsBannerDismissed,
   customRulesAlertDismissed: state.customRulesAlertDismissed,
   connectionStatusVisible: state.connectionStatusVisible,
   announcementsLastSeenAt: state.announcementsLastSeenAt,
@@ -134,6 +137,8 @@ export const useAppStore = create<AppState>()(
       setVerificationBannerDismissed: (dismissed) => set({ verificationBannerDismissed: dismissed }),
       blocklistsAlertDismissed: false,
       setBlocklistsAlertDismissed: (dismissed) => set({ blocklistsAlertDismissed: dismissed }),
+      staleBlocklistsBannerDismissed: false,
+      setStaleBlocklistsBannerDismissed: (dismissed) => set({ staleBlocklistsBannerDismissed: dismissed }),
       customRulesAlertDismissed: false,
       setCustomRulesAlertDismissed: (dismissed) => set({ customRulesAlertDismissed: dismissed }),
       logsExpandHintDismissed: false,

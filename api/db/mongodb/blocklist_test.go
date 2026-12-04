@@ -16,10 +16,11 @@ func TestBuildBlocklistSortSpec(t *testing.T) {
 		sortBy   string
 		expected bson.D
 	}{
-		{name: "default-updated", sortBy: "updated", expected: bson.D{{Key: "last_modified", Value: -1}}},
-		{name: "name", sortBy: "name", expected: bson.D{{Key: "name", Value: 1}, {Key: "last_modified", Value: -1}}},
-		{name: "entries", sortBy: "entries", expected: bson.D{{Key: "entries", Value: -1}, {Key: "last_modified", Value: -1}}},
-		{name: "unknown", sortBy: "random", expected: bson.D{{Key: "last_modified", Value: -1}}},
+		// tableRef: api-endpoint-behaviour #H8 - "updated" means the last content change.
+		{name: "default-updated", sortBy: "updated", expected: bson.D{{Key: "content_changed_at", Value: -1}, {Key: "last_modified", Value: -1}}},
+		{name: "name", sortBy: "name", expected: bson.D{{Key: "name", Value: 1}, {Key: "content_changed_at", Value: -1}}},
+		{name: "entries", sortBy: "entries", expected: bson.D{{Key: "entries", Value: -1}, {Key: "content_changed_at", Value: -1}}},
+		{name: "unknown", sortBy: "random", expected: bson.D{{Key: "content_changed_at", Value: -1}, {Key: "last_modified", Value: -1}}},
 	}
 
 	for _, tc := range testCases {

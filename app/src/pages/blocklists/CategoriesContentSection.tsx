@@ -7,6 +7,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ModelBlocklist } from "@/api/client/api";
 import { formatUpdatedRelative } from "./MainContentSection";
+import { type StaleInfo, contentUpdatedAt, groupStaleInfo, mostRecentContentUpdate, staleInfo } from "./staleness";
 import {
     Dices,
     ShieldAlert,
@@ -72,6 +73,7 @@ interface PreparedCategory {
     enabledTotal: number;
     totalEntries: string;
     mostRecent: string;
+    staleness: StaleInfo;
 }
 
 export default function CategoriesContentSection({
@@ -108,13 +110,10 @@ export default function CategoriesContentSection({
                 const totalEntries = formatEntries(
                     items.reduce((sum, bl) => sum + (typeof bl.entries === "number" ? bl.entries : 0), 0),
                 );
-                const mostRecent = items.reduce((latest, bl) => {
-                    if (!bl.last_modified) return latest;
-                    if (!latest) return bl.last_modified;
-                    return new Date(bl.last_modified) > new Date(latest) ? bl.last_modified : latest;
-                }, "" as string);
+                const mostRecent = mostRecentContentUpdate(items);
+                const staleness = groupStaleInfo(items);
 
-                return { key, ...meta, items, enabledTotal, totalEntries, mostRecent };
+                return { key, ...meta, items, enabledTotal, totalEntries, mostRecent, staleness };
             });
     }, [grouped, enabledBlocklists]);
 
@@ -272,6 +271,8 @@ function CategoriesGrid({
                             toggleDisabled={updating !== null || restricted}
                             expanded={isExpanded}
                             onExpandToggle={() => onExpandToggle(cat.key)}
+                            stale={cat.staleness.stale}
+                            staleSince={cat.staleness.since}
                         />
 
                         {isExpanded && expandedData && (
@@ -283,13 +284,16 @@ function CategoriesGrid({
                                 >
                                     {expandedData.items.map((bl) => {
                                         const isEnabled = enabledBlocklists.includes(bl.blocklist_id);
+                                        const { stale, since } = staleInfo(bl);
                                         return (
                                             <BlocklistCard
                                                 key={bl.blocklist_id}
                                                 title={bl.name}
                                                 description={bl.description}
                                                 entries={bl.entries}
-                                                updated={formatUpdatedRelative(bl.last_modified)}
+                                                updated={formatUpdatedRelative(contentUpdatedAt(bl))}
+                                                stale={stale}
+                                                staleSince={since}
                                                 onSwitchChange={(checked) => onBlocklistToggle(bl.blocklist_id, checked)}
                                                 switchChecked={isEnabled}
                                                 switchDisabled={updating === bl.blocklist_id || restricted}
