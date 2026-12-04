@@ -47,6 +47,7 @@ var (
 	ErrCustomRulesSubdomainsInvalid = errors.New("custom_rules_subdomains_rule value is invalid. Allowed values: include, exact")
 	ErrBlocklistNotFound            = errors.New("blocklist not found")
 	ErrBlocklistAlreadyEnabled      = errors.New("blocklist already enabled")
+	ErrBlocklistCatalogUnavailable  = errors.New("blocklist catalog unavailable, try again later")
 	ErrInvalidBlocklistValue        = errors.New("invalid blocklist value")
 	ErrCustomRuleAlreadyExists      = errors.New("custom rule already exists")
 	ErrLastProfileInAccount         = errors.New("cannot delete the last profile in the account")

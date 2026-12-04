@@ -3457,6 +3457,10 @@ paths:
           description: Too Many Requests
           schema:
             $ref: '#/definitions/api.ErrResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/api.ErrResponse'
       security:
       - ApiKeyAuth: []
       summary: Import profiles
