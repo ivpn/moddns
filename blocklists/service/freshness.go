@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ivpn/dns/blocklists/model"
+	"github.com/rs/zerolog/log"
 )
 
 // contentHash returns a hex SHA-256 over the sorted, de-duplicated domain and
@@ -65,14 +66,44 @@ func (s *Service) exportContentAge(meta model.BlocklistMetadata) {
 	}
 }
 
-// exportStoredContentAge exports the gauges from the stored metadata, so a
-// source whose refreshes keep failing still has series after a restart.
-func (s *Service) exportStoredContentAge(blocklistID string) {
+// afterFailedRefresh runs when a refresh fails or its swap is rejected. Metadata
+// published before the freshness fields existed gets them backfilled (spec
+// K10), so a list the validation gate keeps rejecting is still reported
+// Stale: the content time is the stored upstream date of the content still
+// served, else our last publish of it; with neither it stays unknown rather
+// than claiming now. The gauges are then exported from the stored metadata, so
+// a source whose refreshes keep failing still has series after a restart.
+func (s *Service) afterFailedRefresh(src model.BlocklistMetadata) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	stored, err := s.Store.GetMetadata(ctx, map[string]any{"blocklist_id": blocklistID})
-	if err != nil || len(stored) != 1 {
+	stored, err := s.Store.GetMetadata(ctx, map[string]any{"blocklist_id": src.BlocklistID})
+	if err != nil {
+		log.Err(err).Str("blocklist_id", src.BlocklistID).Msg("Failed to read blocklist metadata after a failed refresh")
 		return
 	}
-	s.exportContentAge(stored[0])
+	if len(stored) != 1 {
+		return
+	}
+	meta := stored[0]
+	if meta.ContentHash == "" {
+		seed := meta.LastModified
+		if seed.IsZero() {
+			seed = meta.UpdatedAt
+		}
+		if seed.After(time.Now()) {
+			seed = time.Time{}
+		}
+		// Write only when the values change, not on every failed refresh.
+		if meta.StaleAfterDays != src.StaleAfterDays || (!seed.IsZero() && !meta.ContentChangedAt.Equal(seed)) {
+			if err := s.Store.BackfillFreshness(ctx, src.BlocklistID, seed, src.StaleAfterDays); err != nil {
+				log.Err(err).Str("blocklist_id", src.BlocklistID).Msg("Failed to backfill blocklist freshness")
+			} else {
+				if !seed.IsZero() {
+					meta.ContentChangedAt = seed.UTC()
+				}
+				meta.StaleAfterDays = src.StaleAfterDays
+			}
+		}
+	}
+	s.exportContentAge(meta)
 }
