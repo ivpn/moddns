@@ -90,6 +90,7 @@ func (s *APIServer) exportProfiles() fiber.Handler {
 // @Failure 401 {object} ErrResponse
 // @Failure 415 {object} ErrResponse
 // @Failure 429 {object} ErrResponse
+// @Failure 503 {object} ErrResponse
 // @Router /api/v1/profiles/import [post]
 func (s *APIServer) importProfiles() fiber.Handler {
 	return func(c *fiber.Ctx) error {
