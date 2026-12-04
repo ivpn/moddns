@@ -3,8 +3,8 @@ dnspython==2.9.2
 dnsstamps==1.4.1
 aioquic==1.9.2  # optional dnspython dep - required for dns.query.quic() (DoQ stamps)
 httpx==0.29.0  # direct DoH POSTs in tests (libs/dns_lib.py, test_request_admission.py)
-httpx2==2.16.2  # dnspython[doh] backend for dns.query.https (floor: httpx2>=2.13, httpcore2>=2.13, h2>=4.4)
-httpcore2==2.16.2
+httpx2==2.17.0  # dnspython[doh] backend for dns.query.https (floor: httpx2>=2.13, httpcore2>=2.13, h2>=4.4)
+httpcore2==2.17.0
 h2==4.4.1
 ./moddns_client
 pytest==9.2.0
