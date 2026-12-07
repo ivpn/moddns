@@ -7,7 +7,7 @@ import { rootLoader, accountOptionalLoader, AccountCutoffGuard } from '@/App';
 import api from '@/api/api';
 import { useAppStore } from '@/store/general';
 import { AUTH_KEY } from '@/lib/consts';
-import { RETRY_DELAY_MS } from '@/lib/apiRetry';
+import { READ_TIMEOUT_MS, RETRY_DELAY_MS, withReadTimeout, type ReadOptions } from '@/lib/apiRetry';
 import { toast } from 'sonner';
 import AccountDataLoadErrorBanner from '@/components/errors/AccountDataLoadErrorBanner';
 import ProfileDropdown from '@/pages/header/ProfileDropdown';
@@ -30,6 +30,24 @@ async function runLoader<T>(loader: () => Promise<T>): Promise<T> {
     // Mark a rejection as handled now; the caller still receives it.
     result.catch(() => undefined);
     await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS);
+    return result;
+}
+
+// A request that never gets an answer; it records the abort signal it was given.
+function neverAnswers(signals: AbortSignal[]) {
+    return ((options?: { signal?: AbortSignal }) => {
+        if (options?.signal) signals.push(options.signal);
+        return new Promise(() => undefined);
+    }) as never;
+}
+
+// Runs a loader through two timed-out attempts and the retry delay between them.
+async function runLoaderPastTimeouts<T>(loader: () => Promise<T>): Promise<T> {
+    const result = loader();
+    result.catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS);
+    await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS);
     return result;
 }
 
@@ -295,6 +313,125 @@ describe('accountOptionalLoader when the profile list fails to load', () => {
 });
 
 // specRef: api-endpoint-behaviour G28
+// specRef: api-endpoint-behaviour G28
+describe('a read that never gets an answer', () => {
+    beforeEach(() => { signedIn(); vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('times out the profile list, retries it once and reports the failure', async () => {
+        mockAccount();
+        const signals: AbortSignal[] = [];
+        const get = vi.spyOn(api.Client.profilesApi, 'apiV1ProfilesGet').mockImplementation(neverAnswers(signals));
+
+        const result = await runLoaderPastTimeouts(rootLoader);
+
+        expect(get).toHaveBeenCalledTimes(2);
+        expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
+        expect(result).toMatchObject({ account: ACCOUNT, profiles: [] });
+        expect(useAppStore.getState().profilesLoadFailed).toBe(true);
+    });
+
+    it('does not time out before the limit', async () => {
+        mockAccount();
+        const get = vi.spyOn(api.Client.profilesApi, 'apiV1ProfilesGet').mockImplementation(neverAnswers([]));
+
+        void rootLoader().catch(() => undefined);
+        await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS - 1);
+
+        expect(get).toHaveBeenCalledTimes(1);
+        expect(useAppStore.getState().profilesLoadFailed).toBe(false);
+    });
+
+    it('lets a slow download finish while parts of it keep arriving', async () => {
+        let options: ReadOptions | undefined;
+        let finish: (value: string) => void = () => undefined;
+        const read = withReadTimeout((o) => { options = o; return new Promise<string>((resolve) => { finish = resolve; }); });
+        read.catch(() => undefined);
+
+        for (let i = 0; i < 3; i++) {
+            await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS - 1);
+            options!.onDownloadProgress();
+        }
+        finish('body');
+
+        await expect(read).resolves.toBe('body');
+        expect(options!.signal.aborted).toBe(false);
+    });
+
+    it('times out a download that stops arriving', async () => {
+        let options: ReadOptions | undefined;
+        const read = withReadTimeout((o) => { options = o; return new Promise<string>(() => undefined); });
+        read.catch(() => undefined);
+
+        await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS - 1);
+        options!.onDownloadProgress();
+        await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS);
+
+        await expect(read).rejects.toMatchObject({ code: 'ETIMEDOUT' });
+        expect(options!.signal.aborted).toBe(true);
+    });
+
+    it('times out the account and keeps the profiles', async () => {
+        vi.spyOn(api.Client.profilesApi, 'apiV1ProfilesGet').mockResolvedValue({ data: [PROFILE] } as never);
+        const get = vi.spyOn(api.Client.accountsApi, 'apiV1AccountsCurrentGet').mockImplementation(neverAnswers([]));
+
+        await runLoaderPastTimeouts(rootLoader);
+
+        expect(get).toHaveBeenCalledTimes(2);
+        expect(useAppStore.getState().profiles).toEqual([PROFILE]);
+        expect(useAppStore.getState().accountLoadFailed).toBe(true);
+    });
+
+    it('times out the profile list on the blocklists page too', async () => {
+        mockAccount();
+        vi.spyOn(api.Client.profilesApi, 'apiV1ProfilesGet').mockImplementation(neverAnswers([]));
+
+        await runLoaderPastTimeouts(accountOptionalLoader);
+
+        expect(useAppStore.getState().profilesLoadFailed).toBe(true);
+    });
+});
+
+// specRef: api-endpoint-behaviour G28
+describe('profilesLoading', () => {
+    beforeEach(() => { signedIn(); vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('counts the profile list load while it runs', async () => {
+        mockAccount();
+        vi.spyOn(api.Client.profilesApi, 'apiV1ProfilesGet').mockImplementation(neverAnswers([]));
+
+        const result = rootLoader();
+        result.catch(() => undefined);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(useAppStore.getState().profilesLoading).toBe(1);
+
+        await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS + RETRY_DELAY_MS + READ_TIMEOUT_MS);
+        await result;
+        expect(useAppStore.getState().profilesLoading).toBe(0);
+    });
+
+    it('is reset at logout and a load ending afterwards does not change it', () => {
+        const end = useAppStore.getState().startProfilesLoad();
+        useAppStore.getState().resetAccountState();
+        end();
+        expect(useAppStore.getState().profilesLoading).toBe(0);
+    });
+
+    it('ends a load only once', () => {
+        const endFirst = useAppStore.getState().startProfilesLoad();
+        useAppStore.getState().startProfilesLoad();
+        endFirst();
+        endFirst();
+        expect(useAppStore.getState().profilesLoading).toBe(1);
+    });
+
+    it('is not kept in browser storage', () => {
+        useAppStore.getState().startProfilesLoad();
+        expect(localStorage.getItem('moddns-storage') ?? '').not.toContain('profilesLoading');
+    });
+});
+
 describe('accountLoadFailed lifetime', () => {
     beforeEach(() => signedIn());
 
@@ -434,6 +571,22 @@ describe('ProfileDropdown without profiles', () => {
         renderDropdown();
         expect(screen.getByText('Select profile')).toBeInTheDocument();
     });
+
+    it('shows a placeholder while the profiles load', () => {
+        useAppStore.getState().startProfilesLoad();
+        renderDropdown();
+        expect(screen.getByTestId('profiles-loading')).toBeInTheDocument();
+        expect(screen.getByText('Loading profiles')).toBeInTheDocument();
+        expect(screen.queryByText('Select profile')).toBeNull();
+    });
+
+    it('keeps saying the profiles are unavailable while Retry loads them', () => {
+        useAppStore.getState().setProfilesLoadFailed(true);
+        useAppStore.getState().startProfilesLoad();
+        renderDropdown();
+        expect(screen.getByText('Profiles unavailable')).toBeInTheDocument();
+        expect(screen.queryByTestId('profiles-loading')).toBeNull();
+    });
 });
 
 // specRef: api-endpoint-behaviour K6
@@ -483,6 +636,26 @@ describe('AccountCutoffGuard subscription status', () => {
         await flush();
 
         expect(useAppStore.getState().subscriptionStatus).toBeNull();
+    });
+
+    it('asks again at the next navigation after a request that never answers', async () => {
+        vi.useFakeTimers();
+        try {
+            const get = vi.spyOn(api.Client.subscriptionApi, 'apiV1SubGet')
+                .mockImplementationOnce(neverAnswers([]))
+                .mockResolvedValueOnce({ data: { status: 'active' } } as never);
+            renderGuard();
+            await act(async () => { await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS); });
+            expect(get).toHaveBeenCalledTimes(1);
+
+            fireEvent.click(screen.getByText('go'));
+            await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+
+            expect(get).toHaveBeenCalledTimes(2);
+            expect(useAppStore.getState().subscriptionStatus).toBe('active');
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('does not ask again after a non-transient failure', async () => {

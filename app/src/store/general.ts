@@ -21,6 +21,10 @@ interface AppState {
   // The profile list could not be loaded and none is held; distinguishes that from an account without profiles.
   profilesLoadFailed: boolean;
   setProfilesLoadFailed: (failed: boolean) => void;
+  // Number of profile list loads in progress while none is held; the header shows a placeholder meanwhile.
+  profilesLoading: number;
+  // Counts a load; the returned function ends it once, and not at all after a logout reset the count.
+  startProfilesLoad: () => () => void;
   restoreActiveProfile: (profiles: ModelProfile[]) => void;
   account: ModelAccount | null;
   setAccount: (account: ModelAccount | null) => void;
@@ -99,6 +103,7 @@ const accountState = {
   activeProfileId: null,
   profiles: [],
   profilesLoadFailed: false,
+  profilesLoading: 0,
   account: null,
   accountLoadFailed: false,
   passkeys: [],
@@ -128,6 +133,16 @@ export const useAppStore = create<AppState>()(
       // A stored list is a loaded list, so it also ends any earlier load failure.
       setProfiles: (profiles) => set({ profiles, profilesLoadFailed: false }),
       setProfilesLoadFailed: (failed) => set({ profilesLoadFailed: failed }),
+      startProfilesLoad: () => {
+        const epoch = get().authEpoch;
+        let ended = false;
+        set((s) => ({ profilesLoading: s.profilesLoading + 1 }));
+        return () => {
+          if (ended || get().authEpoch !== epoch) return;
+          ended = true;
+          set((s) => ({ profilesLoading: s.profilesLoading - 1 }));
+        };
+      },
       restoreActiveProfile: (profiles) => {
         const currentId = get().activeProfile?.id ?? get().activeProfileId;
         if (currentId && profiles.length > 0) {

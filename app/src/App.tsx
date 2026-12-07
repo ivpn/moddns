@@ -59,13 +59,14 @@ import { checkForAppUpdate } from "@/lib/swUpdate"
 import { ApiErrorBoundary } from "@/components/errors/ApiErrorBoundary";
 import { RouterErrorBoundary } from "@/components/errors/RouterErrorBoundary";
 import AccountDataLoadErrorBanner from "@/components/errors/AccountDataLoadErrorBanner";
+import PageLoadingSkeleton from "@/components/general/PageLoadingSkeleton";
 import { useApiEventHandler } from "@/api/eventHandler";
 import { toast } from "sonner";
 import { authToasts } from "@/lib/authToasts";
 import { subscribe, dispatch, type AppEvent } from '@/lib/eventBus';
 import { PageActionsProvider } from '@/lib/pageActions';
 import { fetchAccount, fetchProfiles } from '@/lib/accountData';
-import { errorStatus, isTransientError } from '@/lib/apiRetry';
+import { errorStatus, isTransientError, withReadTimeout } from '@/lib/apiRetry';
 
 // Desktop layout sizing constants
 const DESKTOP_CONTENT_BASE_WIDTH = 1200;
@@ -260,7 +261,9 @@ async function rootLoader() {
     }
 
     // allSettled: one failed request must not take the other's data down with it.
-    const [accountResult, profilesResult] = await Promise.allSettled([fetchAccount(), fetchProfiles()]);
+    const endProfilesLoad = useAppStore.getState().startProfilesLoad();
+    const [accountResult, profilesResult] = await Promise.allSettled([fetchAccount(), fetchProfiles()])
+      .finally(endProfilesLoad);
 
     for (const result of [accountResult, profilesResult]) {
       if (result.status === 'rejected' && isAuthExpiryError(result.reason)) throw result.reason;
@@ -351,7 +354,8 @@ async function accountOptionalLoader() {
       }
     }
 
-    const [profiles] = await Promise.all([fetchProfiles(), accountLoaded]);
+    const endProfilesLoad = useAppStore.getState().startProfilesLoad();
+    const [profiles] = await Promise.all([fetchProfiles(), accountLoaded]).finally(endProfilesLoad);
 
     // This will run on the client, so we can update the store here:
     if (typeof window !== "undefined") {
@@ -429,7 +433,7 @@ function AccountCutoffGuard() {
     if (subscriptionStatus !== null || subscriptionLookup.current !== 'idle') return;
     subscriptionLookup.current = 'pending';
     const epoch = useAppStore.getState().authEpoch;
-    api.Client.subscriptionApi.apiV1SubGet()
+    withReadTimeout((options) => api.Client.subscriptionApi.apiV1SubGet(options))
       .then(res => {
         // An answer for a session that has since ended is dropped; the new session asks again.
         if (useAppStore.getState().authEpoch !== epoch) {
@@ -608,8 +612,10 @@ function ProtectedLayout() {
               connectionStatusRestoreDisabled={isCutOff}
               onRestoreConnectionStatus={() => setConnectionStatusVisible(true)}
             />
-            {/* Inside the measured header stack so the content offset makes room for it. */}
-            <AccountDataLoadErrorBanner />
+            {/* Inside the measured header stack so the content offset makes room for it; inset as Header's bar. */}
+            <div className={navDesktop ? 'px-8' : 'px-4 sm:px-6'}>
+              <AccountDataLoadErrorBanner />
+            </div>
           </div>
         </div>}
         {!isDesktop && location.pathname === '/home' && (
@@ -707,8 +713,7 @@ function CustomRulesWithLoader() {
 }
 
 function AccountPreferencesWithLoader() {
-  const { account } = useLoaderData() as { account: ModelAccount | null };
-  return <Suspense fallback={<div />}><AccountPreferences account={account} /></Suspense>;
+  return <Suspense fallback={<div />}><AccountPreferences /></Suspense>;
 }
 
 function MobileconfigWithLoader() {
@@ -810,15 +815,15 @@ const router = createBrowserRouter([
         element: <ProtectedLayout />,
         errorElement: <RouterErrorBoundary />, // Protected route errors
         children: [
-          { loader: rootLoader, path: "home", element: <Suspense fallback={<div />}><HomeScreen /></Suspense> },
-          { loader: rootLoader, path: "setup", element: <SetupWithLoader /> },
-          { loader: rootLoader, path: "settings", element: <SettingsWithLoader /> },
-          { loader: accountOptionalLoader, path: "blocklists", element: <BlocklistsWithLoader /> },
-          { loader: rootLoader, path: "custom-rules", element: <CustomRulesWithLoader /> },
-          { loader: rootLoader, path: "account-preferences", element: <AccountPreferencesWithLoader /> },
-          { loader: rootLoader, path: "mobileconfig", element: <MobileconfigWithLoader /> },
-          { loader: rootLoader, path: "statistics", element: <StatisticsWithLoader /> },
-          { loader: rootLoader, path: "query-logs", element: <QueryLogsWithLoader /> },
+          { loader: rootLoader, path: "home", element: <Suspense fallback={<div />}><HomeScreen /></Suspense>, hydrateFallbackElement: <PageLoadingSkeleton /> },
+          { loader: rootLoader, path: "setup", element: <SetupWithLoader />, hydrateFallbackElement: <PageLoadingSkeleton /> },
+          { loader: rootLoader, path: "settings", element: <SettingsWithLoader />, hydrateFallbackElement: <PageLoadingSkeleton /> },
+          { loader: accountOptionalLoader, path: "blocklists", element: <BlocklistsWithLoader />, hydrateFallbackElement: <PageLoadingSkeleton /> },
+          { loader: rootLoader, path: "custom-rules", element: <CustomRulesWithLoader />, hydrateFallbackElement: <PageLoadingSkeleton /> },
+          { loader: rootLoader, path: "account-preferences", element: <AccountPreferencesWithLoader />, hydrateFallbackElement: <PageLoadingSkeleton /> },
+          { loader: rootLoader, path: "mobileconfig", element: <MobileconfigWithLoader />, hydrateFallbackElement: <PageLoadingSkeleton /> },
+          { loader: rootLoader, path: "statistics", element: <StatisticsWithLoader />, hydrateFallbackElement: <PageLoadingSkeleton /> },
+          { loader: rootLoader, path: "query-logs", element: <QueryLogsWithLoader />, hydrateFallbackElement: <PageLoadingSkeleton /> },
         ],
       },
 
