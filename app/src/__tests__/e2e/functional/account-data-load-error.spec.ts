@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Route } from '@playwright/test';
 import { registerMocks } from '../../mocks/registerMocks';
 
 // specRef: api-endpoint-behaviour G28
@@ -183,5 +183,100 @@ test.describe('Account data load failure', () => {
     await expect(banner).toContainText("We couldn't load your account details.");
     await expect(page.getByText('Profile 1').first()).toBeVisible();
     expect(calls()).toBe(2);
+  });
+
+  // specRef: api-endpoint-behaviour G28
+  test.describe('account preferences cards', () => {
+    const SUB = /\/api\/v1\/sub(\?.*)?$/i;
+    const PASSKEYS = /\/api\/v1\/webauthn\/passkeys(\?.*)?$/i;
+    const SUBSCRIPTION = { status: 'active', active_until: '2027-01-01T00:00:00Z' };
+    const PASSKEY = { id: 'pk-1', created_at: '2026-01-01T00:00:00Z', user_verified: true };
+
+    async function serve(page: Page) {
+      await registerMocks(page, { accountOverride: { auth_methods: ['password', 'passkey'] } });
+      await page.route(SUB, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(SUBSCRIPTION) }));
+      await page.route(PASSKEYS, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([PASSKEY]) }));
+    }
+
+    // Like DevTools request blocking: the request fails without an answer. Returns the unblock.
+    async function block(page: Page, url: RegExp) {
+      const handler = (route: Route) => route.request().method() === 'GET' ? route.abort('failed') : route.fallback();
+      await page.route(url, handler);
+      return () => page.unroute(url, handler);
+    }
+
+    test('a subscription that fails to load is reported in its card and Retry loads it', async ({ page }) => {
+      await serve(page);
+      const unblock = await block(page, SUB);
+
+      await page.goto('/account-preferences');
+
+      const card = page.getByTestId('subscription-card');
+      await expect(card).toContainText("We couldn't load your subscription.");
+      await unblock();
+      await card.getByRole('button', { name: 'Retry' }).click();
+      await expect(card).toContainText('Active');
+      await expect(card).not.toContainText("We couldn't load your subscription.");
+    });
+
+    // Playwright WebKit has no WebAuthn, so the page shows its unsupported-browser card there instead.
+    test('passkeys that fail to load are reported instead of an empty list', { tag: ['@desktop', '@android'] }, async ({ page }) => {
+      await serve(page);
+      const unblock = await block(page, PASSKEYS);
+
+      await page.goto('/account-preferences');
+
+      const card = page.getByTestId('passkeys-card');
+      await expect(card).toContainText("We couldn't load your passkeys.");
+      await expect(card).not.toContainText('No passkeys registered yet');
+      await expect(card.getByRole('button', { name: 'Add Passkey' })).toBeDisabled();
+      await unblock();
+      await card.getByRole('button', { name: 'Retry' }).click();
+      await expect(page.getByTestId('passkey-item-pk-1')).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Add Passkey' })).toBeEnabled();
+    });
+
+    // Playwright WebKit has no WebAuthn, so the page shows its unsupported-browser card there instead.
+    test('the page Retry also loads the subscription and passkeys', { tag: ['@desktop', '@android'] }, async ({ page }) => {
+      await serve(page);
+      const unblocks = [];
+      for (const url of [ACCOUNT, SUB, PASSKEYS]) unblocks.push(await block(page, url));
+
+      await page.goto('/account-preferences');
+      const banner = page.getByTestId('account-data-load-error');
+      await expect(banner).toBeVisible();
+      await expect(page.getByTestId('subscription-card')).toContainText("We couldn't load your subscription.");
+      await expect(page.getByTestId('passkeys-card')).toContainText("We couldn't load your passkeys.");
+
+      for (const unblock of unblocks) await unblock();
+      await banner.getByRole('button', { name: 'Retry' }).click();
+
+      await expect(banner).toHaveCount(0);
+      await expect(page.getByTestId('email-status-badge')).toHaveText('Verified');
+      await expect(page.getByTestId('subscription-card')).toContainText('Active');
+      await expect(page.getByTestId('passkey-item-pk-1')).toBeVisible();
+    });
+
+    test('an account without a subscription shows no subscription card and no error', async ({ page }) => {
+      await serve(page);
+      await page.route(SUB, (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"subscription not found"}' }));
+
+      await page.goto('/account-preferences');
+
+      await expect(page.getByText('mock@example.com').first()).toBeVisible();
+      await expect(page.getByTestId('subscription-card')).toHaveCount(0);
+      await expect(page.getByTestId('subscription-load-error')).toHaveCount(0);
+    });
+
+    test('a subscription request that never answers ends in the card message', async ({ page }) => {
+      await page.clock.install();
+      await serve(page);
+      await hang(page, SUB);
+
+      await page.goto('/account-preferences');
+
+      await runClockUntilVisible(page, page.getByTestId('subscription-load-error'));
+      await expect(page.getByTestId('subscription-card')).toContainText("We couldn't load your subscription.");
+    });
   });
 });

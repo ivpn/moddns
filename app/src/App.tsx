@@ -60,6 +60,7 @@ import { ApiErrorBoundary } from "@/components/errors/ApiErrorBoundary";
 import { RouterErrorBoundary } from "@/components/errors/RouterErrorBoundary";
 import AccountDataLoadErrorBanner from "@/components/errors/AccountDataLoadErrorBanner";
 import PageLoadingSkeleton from "@/components/general/PageLoadingSkeleton";
+import AccountPreferencesSkeleton from "@/pages/account_preferences/AccountPreferencesSkeleton";
 import { useApiEventHandler } from "@/api/eventHandler";
 import { toast } from "sonner";
 import { authToasts } from "@/lib/authToasts";
@@ -820,7 +821,7 @@ const router = createBrowserRouter([
           { loader: rootLoader, path: "settings", element: <SettingsWithLoader />, hydrateFallbackElement: <PageLoadingSkeleton /> },
           { loader: accountOptionalLoader, path: "blocklists", element: <BlocklistsWithLoader />, hydrateFallbackElement: <PageLoadingSkeleton /> },
           { loader: rootLoader, path: "custom-rules", element: <CustomRulesWithLoader />, hydrateFallbackElement: <PageLoadingSkeleton /> },
-          { loader: rootLoader, path: "account-preferences", element: <AccountPreferencesWithLoader />, hydrateFallbackElement: <PageLoadingSkeleton /> },
+          { loader: rootLoader, path: "account-preferences", element: <AccountPreferencesWithLoader />, hydrateFallbackElement: <AccountPreferencesSkeleton /> },
           { loader: rootLoader, path: "mobileconfig", element: <MobileconfigWithLoader />, hydrateFallbackElement: <PageLoadingSkeleton /> },
           { loader: rootLoader, path: "statistics", element: <StatisticsWithLoader />, hydrateFallbackElement: <PageLoadingSkeleton /> },
           { loader: rootLoader, path: "query-logs", element: <QueryLogsWithLoader />, hydrateFallbackElement: <PageLoadingSkeleton /> },

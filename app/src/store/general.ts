@@ -25,6 +25,9 @@ interface AppState {
   profilesLoading: number;
   // Counts a load; the returned function ends it once, and not at all after a logout reset the count.
   startProfilesLoad: () => () => void;
+  // Counts presses of the page's Retry; parts of the page with a failed load of their own reload on a change.
+  retryRequests: number;
+  requestRetry: () => void;
   restoreActiveProfile: (profiles: ModelProfile[]) => void;
   account: ModelAccount | null;
   setAccount: (account: ModelAccount | null) => void;
@@ -143,6 +146,8 @@ export const useAppStore = create<AppState>()(
           set((s) => ({ profilesLoading: s.profilesLoading - 1 }));
         };
       },
+      retryRequests: 0,
+      requestRetry: () => set((s) => ({ retryRequests: s.retryRequests + 1 })),
       restoreActiveProfile: (profiles) => {
         const currentId = get().activeProfile?.id ?? get().activeProfileId;
         if (currentId && profiles.length > 0) {
