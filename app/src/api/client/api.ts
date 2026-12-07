@@ -3240,6 +3240,12 @@ export interface ServicescatalogService {
      * @memberof ServicescatalogService
      */
     'name'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof ServicescatalogService
+     */
+    'warning'?: string;
 }
 /**
  * 

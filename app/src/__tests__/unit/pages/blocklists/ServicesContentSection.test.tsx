@@ -138,6 +138,35 @@ describe("ServicesContentSection", () => {
         });
     });
 
+    it("shows a warning icon with a tooltip only for services that carry a warning", async () => {
+        const warning = "Blocks Cloudflare's whole network, including the many websites it serves.";
+        servicesGetMock.mockResolvedValue({
+            data: {
+                services: [
+                    { id: "google", name: "Google", asns: [15169] },
+                    { id: "cloudflare", name: "Cloudflare", asns: [13335], warning },
+                ],
+            },
+        });
+
+        const user = userEvent.setup();
+        render(<ServicesContentSection />);
+        await screen.findByText("Cloudflare");
+
+        const icons = screen.getAllByTestId("service-warning");
+        expect(icons).toHaveLength(1);
+        const icon = screen.getByRole("button", { name: `Cloudflare warning: ${warning}` });
+        expect(icon).toBe(icons[0]);
+        expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+        await user.hover(icon);
+        expect(await screen.findByRole("tooltip")).toHaveTextContent(warning);
+
+        await user.click(icon);
+        expect(servicesPostMock).not.toHaveBeenCalled();
+        expect(servicesDeleteMock).not.toHaveBeenCalled();
+    });
+
     it("does nothing when no active profile is selected", async () => {
         useAppStore.setState({ activeProfile: null });
 
