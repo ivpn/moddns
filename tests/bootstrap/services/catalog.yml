@@ -1,9 +1,10 @@
 # Services catalog for backend E2E tests.
-# Copied from dev/bootstrap/services/catalog.yml — keep in sync.
+# Subset of dev/bootstrap/services/catalog.yml: listed services must match it
+# (enforced by libs/servicescatalog TestShippedCatalogs); test-only aliases excepted.
 #
 # Test infrastructure:
 #   - svctest-google.com → 8.8.8.8 (AS15169, Google) via testhosts.txt
-#   - test.com → 104.18.74.230 (AS13335, Cloudflare, NOT in catalog)
+#   - test.com → 104.18.74.230 (AS13335, Cloudflare; blocked only when a test enables `cloudflare`)
 services:
   - id: google
     name: Google
@@ -35,3 +36,14 @@ services:
     logo_key: microsoft
     asns: [8068, 8069, 8070, 8071, 8072, 8073, 8074, 8075]
     domains: [microsoft.com, windows.com, office.com, office365.com, live.com, outlook.com, hotmail.com, bing.com, msn.com, xbox.com, skype.com, microsoftonline.com, windowsupdate.com]
+  - id: cloudflare
+    name: Cloudflare
+    logo_key: cloudflare
+    warning: Blocks Cloudflare's whole network, including the many websites it serves. A large part of the web will stop loading.
+    asns: [13335, 14789, 22061, 132892, 139242, 202623, 203898, 209242, 394536, 395747, 400095, 402542]
+    domains: [
+      cloudflare.com, cloudflare.net, cloudflare-dns.com, one.one.one.one, cloudflareinsights.com, cloudflareclient.com,
+      cloudflarewarp.com, cloudflareaccess.com, cloudflare-gateway.com, cloudflarestream.com, cloudflarestorage.com,
+      cloudflarestatus.com, cloudflareapps.com, cloudflarechallenge.com, cloudflareperf.com, cloudflare-ech.com,
+      cloudflare-quic.com, cloudflare.tv, cfargotunnel.com, argotunnel.com, trycloudflare.com, workers.dev, pages.dev, r2.dev,
+    ]

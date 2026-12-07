@@ -20,6 +20,9 @@
 # - AS2906, AS40027, AS55095, AS394406: https://bgp.he.net/AS2906 (Netflix Inc. / Open Connect)
 # - AS395291: https://bgp.he.net/AS395291 (Snap Inc.; AS23655 "Snap Internet" is an unrelated NZ ISP - do NOT add)
 # - AS13443, AS14413: https://bgp.he.net/AS13443 (LinkedIn Corp; AS20049/AS40793 dormant. Microsoft AS8075 excluded to avoid over-blocking Azure)
+# - AS13335, AS14789, AS22061, AS132892, AS139242, AS202623, AS203898, AS209242, AS394536, AS395747, AS400095, AS402542:
+#   https://bgp.he.net/AS13335 (Cloudflare, Inc. and its London/Sydney LLCs; AS209242 is Spectrum customer egress;
+#   AS133877 dormant). Blocks every site Cloudflare proxies, hence the catalog warning. Re-check: RIPEstat searchcomplete "cloudflare".
 # - Reddit and Discord own no usable ASN (CDN/cloud-hosted); domain blocking only. Snapchat ASN covers a small sliver only.
 services:
   - id: google
@@ -85,3 +88,14 @@ services:
     logo_key: linkedin
     asns: [13443, 14413, 20049, 40793]
     domains: [linkedin.com, licdn.com, lnkd.in]
+  - id: cloudflare
+    name: Cloudflare
+    logo_key: cloudflare
+    warning: Blocks Cloudflare's whole network, including the many websites it serves. A large part of the web will stop loading.
+    asns: [13335, 14789, 22061, 132892, 139242, 202623, 203898, 209242, 394536, 395747, 400095, 402542]
+    domains: [
+      cloudflare.com, cloudflare.net, cloudflare-dns.com, one.one.one.one, cloudflareinsights.com, cloudflareclient.com,
+      cloudflarewarp.com, cloudflareaccess.com, cloudflare-gateway.com, cloudflarestream.com, cloudflarestorage.com,
+      cloudflarestatus.com, cloudflareapps.com, cloudflarechallenge.com, cloudflareperf.com, cloudflare-ech.com,
+      cloudflare-quic.com, cloudflare.tv, cfargotunnel.com, argotunnel.com, trycloudflare.com, workers.dev, pages.dev, r2.dev,
+    ]
