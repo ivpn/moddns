@@ -32,7 +32,8 @@ class ServicescatalogService(BaseModel):
     id: Optional[StrictStr] = None
     logo_key: Optional[StrictStr] = None
     name: Optional[StrictStr] = None
-    __properties: ClassVar[List[str]] = ["aliases", "asns", "domains", "id", "logo_key", "name"]
+    warning: Optional[StrictStr] = None
+    __properties: ClassVar[List[str]] = ["aliases", "asns", "domains", "id", "logo_key", "name", "warning"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -90,7 +91,8 @@ class ServicescatalogService(BaseModel):
             "domains": obj.get("domains"),
             "id": obj.get("id"),
             "logo_key": obj.get("logo_key"),
-            "name": obj.get("name")
+            "name": obj.get("name"),
+            "warning": obj.get("warning")
         })
         return _obj
 

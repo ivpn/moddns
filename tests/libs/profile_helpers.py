@@ -26,6 +26,11 @@ SVC_APPLE_DOMAIN = "apple.com"  # Real domain; AS714 (Apple Inc.)
 SVC_APPLE_ID = "apple"
 SVC_MICROSOFT_DOMAIN = "microsoft.com"  # Real domain; AS8075 (Microsoft Corporation)
 SVC_MICROSOFT_ID = "microsoft"
+SVC_CLOUDFLARE_ID = "cloudflare"
+# test.com is pinned to 104.18.74.230, AS13335 in the stub GeoLite2-ASN.mmdb.
+SVC_CLOUDFLARE_ASN_DOMAIN = "test.com"
+# Catalog domains (and their subdomains) are blocked before resolution.
+SVC_CLOUDFLARE_DOMAINS = ("cloudflare.com", "one.one.one.one", "probe.workers.dev", "probe.pages.dev")
 REAL_GOOGLE_DOMAIN = "google.com"  # Real domain; HTTPS record has alpn but NO ipv4hint/ipv6hint
 # cloudflare.com serves HTTPS records with ipv4hint and ipv6hint (AS13335).
 # Used to test that the proxy extracts and inspects IPs embedded in SVCB hints.

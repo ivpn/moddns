@@ -5,7 +5,7 @@ Tests interactions between domain-phase (pre-resolve) and IP-phase
 in docs/specs/proxy-filtering-behaviour.md.
 
 Test domains (controlled via testhosts.txt -> sdns hostsfile):
-  - test.com             -> 104.18.74.230  (Cloudflare AS13335, NOT in catalog)
+  - test.com             -> 104.18.74.230  (Cloudflare AS13335; blocked only when the cloudflare service is on)
   - svctest-google.com   -> 8.8.8.8       (Google AS15169, in services catalog)
 """
 
