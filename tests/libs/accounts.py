@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 import requests as http_requests
+from bson import ObjectId
 
 import moddns.api as api
 import moddns.api_client as client
@@ -215,3 +216,23 @@ def delete_account(cookie: str, password: str, *, account_id: str = "?") -> None
             )
     except Exception as e:
         print(f"Warning: Failed to delete test account {account_id}: {e}")
+
+
+# Subscription fields that resolve to each restricted status (api/model/subscription.go GetStatus).
+RESTRICTED_STATES = {
+    "limited_access": {"active_until": -5, "tier": "Tier 2"},
+    "inactive": {"active_until": 30, "tier": "Standard"},
+    "pending_delete": {"active_until": 30, "tier": "Tier 2", "retired": True},
+}
+
+
+def move_subscription_to(db, account_id: str, state: str) -> None:
+    """Rewrite the account's subscription in MongoDB so it resolves to ``state``
+    (a key of RESTRICTED_STATES); synced an hour ago, so never in outage."""
+    now = datetime.now(timezone.utc)
+    s = RESTRICTED_STATES[state]
+    update = {"active_until": now + timedelta(days=s["active_until"]),
+              "updated_at": now - timedelta(hours=1), "tier": s["tier"]}
+    if s.get("retired"):
+        update["deletion_scheduled_at"] = now + timedelta(hours=48)
+    db.subscriptions.update_one({"account_id": ObjectId(account_id)}, {"$set": update})
