@@ -50,7 +50,7 @@ test.describe('legacy backup codes', () => {
 
     const banner = page.getByTestId('legacy-backup-codes-banner');
     await expect(banner).toBeVisible({ timeout: 10_000 });
-    await expect(banner).toContainText('We strongly advise regenerating your 2FA backup codes.');
+    await expect(banner).toContainText('2FA backup code improvements - Action required.');
     await expect(page.getByText('Your backup codes are of an older format. We strongly advise regenerating them.')).toBeVisible();
 
     await page.getByTestId('legacy-backup-codes-banner-regenerate').click();

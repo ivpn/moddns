@@ -25,10 +25,10 @@ export default function LegacyBackupCodesBanner() {
                     <KeyRound className="w-5 h-5 mt-0.5 flex-shrink-0 text-yellow-600 dark:text-yellow-400" aria-hidden="true" />
                     <div className="min-w-0 flex-1 text-sm leading-5">
                         <p className="font-['Figtree',Helvetica] font-semibold text-[var(--shadcn-ui-app-foreground)]">
-                            We strongly advise regenerating your 2FA backup codes.
+                            2FA backup code improvements - Action required.
                         </p>
                         <p className="mt-0.5 font-['Figtree',Helvetica] text-[var(--shadcn-ui-app-foreground)]">
-                            Your backup codes were created before we improved how backup codes are generated and stored. They still work, but a new set gives your account stronger protection. It takes a minute, and your authenticator app keeps working as before.
+                            We recently improved modDNS 2FA backup code security. Your existing codes still work, but a new set gives your account stronger protection, and we strongly advise regenerating them. It takes a minute, and your authenticator app keeps working as before.
                         </p>
                         <Button
                             type="button"

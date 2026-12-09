@@ -21,8 +21,8 @@ describe('LegacyBackupCodesBanner', () => {
         setTotp({ enabled: true, backup_codes_legacy: true, backup_codes_remaining: 8 });
         renderBanner();
         const banner = screen.getByTestId('legacy-backup-codes-banner');
-        expect(banner).toHaveTextContent('We strongly advise regenerating your 2FA backup codes.');
-        expect(banner).toHaveTextContent('They still work');
+        expect(banner).toHaveTextContent('2FA backup code improvements - Action required.');
+        expect(banner).toHaveTextContent('Your existing codes still work');
         expect(screen.getByRole('button', { name: 'Regenerate backup codes' })).toBeInTheDocument();
     });
 
