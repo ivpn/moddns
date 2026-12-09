@@ -18,7 +18,7 @@ from libs.passkeys import delete_passkey_account, reauth_token, signup
 from libs.session import ProfileSession
 from libs.settings import get_settings
 from libs.statistics_helpers import STATS_COLLECTIONS
-from libs.totp import disable_totp, enable_totp, totp_code, totp_status
+from libs.totp import cleanup_code, disable_totp, enable_totp, totp_code, totp_status
 from pymongo import MongoClient
 
 API = f"{get_settings().DNS_API_ADDR}/api/v1"
@@ -55,12 +55,9 @@ def _delete(cookie: str, token: str) -> requests.Response:
                            json={"deletion_code": code, "reauth_token": token})
 
 
-def _cleanup_2fa_account(db, account_id: str, cookie: str, password: str, secret: str | None) -> None:
-    """Deletion needs a second factor while 2FA is on, and 2FA changes need Limited Access or better."""
-    if secret and totp_status(cookie).enabled:
-        _move_to(db, account_id, cookie, "limited_access")
-        disable_totp(cookie, totp_code(secret), password)
-    delete_account(cookie, password, account_id=account_id)
+def _cleanup_2fa_account(cookie: str, password: str, account_id: str, secret: str | None) -> None:
+    """While 2FA is on, the deletion reauth needs the code too (B15); deletion is always allowed."""
+    delete_account(cookie, password, account_id=account_id, otp=cleanup_code(cookie, secret))
 
 
 @pytest.fixture(params=list(RESTRICTED_STATES))
@@ -192,7 +189,7 @@ class TestLimitedAccessOnly:
             assert disable_totp(cookie, totp_code(secret), password) == 200
             assert totp_status(cookie).enabled is False
         finally:
-            _cleanup_2fa_account(mongo_db, account.id, cookie, password, secret)
+            _cleanup_2fa_account(cookie, password, account.id, secret)
 
     def test_token_does_not_unlock_a_blocked_operation(self, mongo_db):
         """specRef: api-endpoint-behaviour #B15 - an Inactive account gets the token, but the
@@ -209,7 +206,7 @@ class TestLimitedAccessOnly:
             assert resp.status_code == 403 and resp.json()["status"] == "inactive", resp.text
             assert totp_status(cookie).enabled is True
         finally:
-            _cleanup_2fa_account(mongo_db, account.id, cookie, password, secret)
+            _cleanup_2fa_account(cookie, password, account.id, secret)
 
 
 class TestBlockedWhenRestricted:

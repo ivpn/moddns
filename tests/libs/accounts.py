@@ -191,7 +191,7 @@ def password_reauth_token(cookie: str, password: str, purpose: str, otp: Optiona
         return resp.reauth_token
 
 
-def delete_account(cookie: str, password: str, *, account_id: str = "?") -> None:
+def delete_account(cookie: str, password: str, *, account_id: str = "?", otp: Optional[str] = None) -> None:
     """Best-effort account deletion via the deletion-code + password-reauth flow.
 
     Deleting the account removes all its profiles and cached state, so test
@@ -208,7 +208,7 @@ def delete_account(cookie: str, password: str, *, account_id: str = "?") -> None
             resp = account_api.api_v1_accounts_current_delete_with_http_info(
                 body=RequestsAccountDeletionRequest(
                     deletion_code=code_resp.code,
-                    reauth_token=password_reauth_token(cookie, password, "account_deletion"),
+                    reauth_token=password_reauth_token(cookie, password, "account_deletion", otp),
                 )
             )
             assert resp.status_code in (200, 204), (

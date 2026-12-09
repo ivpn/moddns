@@ -5,7 +5,6 @@ document straight from MongoDB.
 specRef: api-endpoint-behaviour #E1 #E2 #E3 #F5 #E4 #E5 #E6 #E7 #E8 #E12 #E13 #E14.
 """
 
-import contextlib
 import json
 
 import pytest
@@ -21,7 +20,6 @@ from moddns.models.requests_confirm_reset_password_body import (
 )
 from moddns.models.requests_login_body import RequestsLoginBody
 from moddns.models.requests_reset_password_body import RequestsResetPasswordBody
-from moddns.models.requests_totp_disable_req import RequestsTotpDisableReq
 from moddns.models.requests_totp_enable_req import RequestsTotpEnableReq
 from moddns.models.requests_totp_regenerate_req import RequestsTotpRegenerateReq
 from moddns.models.requests_totp_req import RequestsTotpReq
@@ -30,7 +28,7 @@ from pymongo import MongoClient
 from libs import passkeys
 from libs.accounts import create_account, delete_account, generate_complex_password, password_reauth_token
 from libs.settings import get_settings
-from libs.totp import disable_totp, enable_totp, totp_code, totp_status
+from libs.totp import cleanup_code, disable_totp, enable_totp, totp_code, totp_status
 
 LEGACY_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
 LEGACY_CODES = ["LegacyCodeAAAAA1", "LegacyCodeBBBBB2"]
@@ -50,16 +48,9 @@ def fresh_account():
     # A test that changes the password or session updates them here for cleanup.
     state = {"secret": None, "cookie": cookie, "password": password}
     yield account, cookie, password, email, state
-    # Account deletion needs a second factor while 2FA is on.
-    if state["secret"]:
-        with _api(state["cookie"]) as api_client, contextlib.suppress(ApiException):
-            AccountApi(api_client).api_v1_accounts_mfa_totp_disable_post(
-                RequestsTotpDisableReq(
-                    otp=totp_code(state["secret"]),
-                    reauth_token=password_reauth_token(state["cookie"], state["password"], "totp_disable"),
-                )
-            )
-    delete_account(state["cookie"], state["password"], account_id=account.id)
+    # While 2FA is on, the deletion reauth needs the code too (B15).
+    delete_account(state["cookie"], state["password"], account_id=account.id,
+                   otp=cleanup_code(state["cookie"], state["secret"]))
 
 
 def _api(cookie: str | None = None) -> ApiClient:
@@ -317,10 +308,6 @@ class TestTotpStorage:
         doc = _totp_doc(mongo_db, account.id)
         assert doc.get("enabled") is True
         assert doc.get("backup_codes") == LEGACY_CODES
-
-        # Cleanup cannot turn 2FA off through the API either.
-        mongo_db.accounts.update_one({"_id": ObjectId(account.id)}, {"$set": {"mfa.totp": {"enabled": False}}})
-        state["secret"] = None
 
     # The used list of a plaintext record may be null, empty or missing.
     @pytest.mark.parametrize(
