@@ -9,6 +9,7 @@
     "kind": "category",
     "category": "social_media",
     "tags": ["category", "social_media", "hagezi"],
-    "schedule": "30 * * * *"
+    "schedule": "30 * * * *",
+    "stale_after_days": 30
   }
 ]

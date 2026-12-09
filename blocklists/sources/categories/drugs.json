@@ -9,7 +9,8 @@
     "kind": "category",
     "category": "drugs",
     "tags": ["category", "drugs", "ut1"],
-    "schedule": "38 * * * *"
+    "schedule": "38 * * * *",
+    "stale_after_days": 365
   },
   {
     "blocklist_id": "blp_drugs",
@@ -21,6 +22,7 @@
     "kind": "category",
     "category": "drugs",
     "tags": ["category", "drugs", "blp"],
-    "schedule": "33 * * * *"
+    "schedule": "33 * * * *",
+    "stale_after_days": 30
   }
 ]

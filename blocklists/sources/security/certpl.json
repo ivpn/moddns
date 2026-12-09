@@ -9,6 +9,7 @@
     "kind": "security",
     "tags": ["security", "certpl", "phishing"],
     "schedule": "50 * * * *",
+    "stale_after_days": 30,
     "default": false
   }
 ]

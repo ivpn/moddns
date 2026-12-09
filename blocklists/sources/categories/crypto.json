@@ -9,7 +9,8 @@
     "kind": "category",
     "category": "crypto",
     "tags": ["category", "crypto", "blp"],
-    "schedule": "57 * * * *"
+    "schedule": "57 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "shadowwhisperer_crypto",
@@ -21,7 +22,8 @@
     "kind": "category",
     "category": "crypto",
     "tags": ["category", "crypto", "shadowwhisperer"],
-    "schedule": "46 * * * *"
+    "schedule": "46 * * * *",
+    "stale_after_days": 90
   },
   {
     "blocklist_id": "ut1_cryptojacking",
@@ -33,6 +35,7 @@
     "kind": "category",
     "category": "crypto",
     "tags": ["category", "crypto", "ut1"],
-    "schedule": "40 * * * *"
+    "schedule": "40 * * * *",
+    "stale_after_days": 180
   }
 ]

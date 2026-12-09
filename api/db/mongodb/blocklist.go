@@ -75,10 +75,11 @@ func buildBlocklistFilter(filter map[string]any) (bson.D, error) {
 func buildBlocklistSortSpec(sortBy string) bson.D {
 	switch sortBy {
 	case "name":
-		return bson.D{{Key: "name", Value: 1}, {Key: "last_modified", Value: -1}}
+		return bson.D{{Key: "name", Value: 1}, {Key: "content_changed_at", Value: -1}}
 	case "entries":
-		return bson.D{{Key: "entries", Value: -1}, {Key: "last_modified", Value: -1}}
+		return bson.D{{Key: "entries", Value: -1}, {Key: "content_changed_at", Value: -1}}
 	default:
-		return bson.D{{Key: "last_modified", Value: -1}}
+		// last_modified orders lists the blocklists service has not hashed yet.
+		return bson.D{{Key: "content_changed_at", Value: -1}, {Key: "last_modified", Value: -1}}
 	}
 }
