@@ -71,6 +71,21 @@ test.describe('@functional blocklists stale state', () => {
     await expect(page.getByRole('tooltip')).toHaveText(TOOLTIP);
   });
 
+  // tableRef: api-endpoint-behaviour #H10
+  test('a group badge speaks for the whole category or group', async ({ page }) => {
+    await setup(page);
+    const nativeBadge = groupCard(page, 'Hagezi Native Trackers').getByTestId('stale-badge');
+    await expect(nativeBadge).toBeVisible();
+    await nativeBadge.focus();
+    await expect(page.getByRole('tooltip')).toHaveText(
+      'No list in this group has been updated since Jul 18, 2026. The group is still active and keeps blocking the domains it already contains.');
+
+    await page.getByRole('tab', { name: 'Categories' }).click();
+    await groupCard(page, 'Gambling').getByTestId('stale-badge').focus();
+    await expect(page.getByRole('tooltip')).toHaveText(
+      'No list in this category has been updated since Jul 18, 2026. The category is still active and keeps blocking the domains it already contains.');
+  });
+
   // tableRef: api-endpoint-behaviour #H9
   test('dates Updated by the content change and sorts by it', async ({ page }) => {
     await setup(page);

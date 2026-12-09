@@ -273,6 +273,7 @@ function CategoriesGrid({
                             onExpandToggle={() => onExpandToggle(cat.key)}
                             stale={cat.staleness.stale}
                             staleSince={cat.staleness.since}
+                            staleScope="category"
                         />
 
                         {isExpanded && expandedData && (

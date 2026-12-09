@@ -87,4 +87,20 @@ describe("Stale badge on cards", () => {
         rerender(<CategoryCard {...groupProps} stale staleSince="2026-07-18T12:00:00Z" />);
         expect(screen.getByTestId("stale-badge")).toBeInTheDocument();
     });
+
+    // tableRef: api-endpoint-behaviour #H10
+    it("words a category card's tooltip for the whole category", () => {
+        const groupProps = {
+            label: "Gambling", description: "Desc", totalLists: 2, enabledLists: 0, totalEntries: "10",
+            lastUpdated: "4 months ago", onToggle: () => {}, toggleDisabled: false, expanded: false, onExpandToggle: () => {},
+        };
+        const { rerender } = render(<CategoryCard {...groupProps} stale staleSince="2026-07-18T12:00:00Z" staleScope="category" />);
+        expect(screen.getByTestId("stale-badge")).toHaveAccessibleName(
+            "Stale. No list in this category has been updated since Jul 18, 2026. The category is still active and keeps blocking the domains it already contains.",
+        );
+        rerender(<CategoryCard {...groupProps} stale staleSince="2026-07-18T12:00:00Z" />);
+        expect(screen.getByTestId("stale-badge")).toHaveAccessibleName(
+            "Stale. No list in this group has been updated since Jul 18, 2026. The group is still active and keeps blocking the domains it already contains.",
+        );
+    });
 });

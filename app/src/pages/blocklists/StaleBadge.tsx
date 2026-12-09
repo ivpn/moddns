@@ -1,9 +1,9 @@
 import { Tooltip } from "@/components/ui/tooltip";
-import { STALE_COPY, staleTooltip } from "./staleness";
+import { STALE_COPY, type StaleScope, staleTooltip } from "./staleness";
 
-/** Neutral pill marking a list whose content has not changed for longer than usual for it. */
-export default function StaleBadge({ since }: { since?: string }) {
-    const tooltip = staleTooltip(since);
+/** Neutral pill marking a list (or a group whose lists all are) whose content has not changed for longer than usual. */
+export default function StaleBadge({ since, scope = "list" }: { since?: string; scope?: StaleScope }) {
+    const tooltip = staleTooltip(since, scope);
     return (
         <Tooltip content={tooltip} side="top" align="start" maxWidthClassName="max-w-[260px] md:max-w-[300px]">
             <button

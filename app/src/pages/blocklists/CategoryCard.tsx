@@ -3,7 +3,7 @@ import { ChevronDown } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import StaleBadge from "./StaleBadge";
-import { descriptionLayout } from "./staleness";
+import { descriptionLayout, type GroupScope } from "./staleness";
 
 type CategoryState = "all" | "none" | "partial";
 
@@ -21,6 +21,8 @@ interface CategoryCardProps {
     /** True when every list in the group is stale. */
     stale?: boolean;
     staleSince?: string;
+    /** How the Stale tooltip names the card: a category, or another group of lists. */
+    staleScope?: GroupScope;
 }
 
 function getCategoryState(enabledLists: number, totalLists: number): CategoryState {
@@ -61,6 +63,7 @@ const CategoryCard: React.FC<CategoryCardProps> = ({
     onExpandToggle,
     stale = false,
     staleSince,
+    staleScope = "group",
 }) => {
     const state = getCategoryState(enabledLists, totalLists);
     const titleRef = useRef<HTMLSpanElement>(null);
@@ -118,7 +121,7 @@ const CategoryCard: React.FC<CategoryCardProps> = ({
                 <div className="mt-4 flex flex-col gap-[11px]">
                     {stale && (
                         <div className="flex">
-                            <StaleBadge since={staleSince} />
+                            <StaleBadge since={staleSince} scope={staleScope} />
                         </div>
                     )}
                     {/* Bottom row: expand trigger + stats */}

@@ -147,7 +147,7 @@ export default function NrdRangeCard({
 
                 {staleness.stale && (
                     <div className="flex">
-                        <StaleBadge since={staleness.since} />
+                        <StaleBadge since={staleness.since} scope="group" />
                     </div>
                 )}
                 <div className="flex items-center justify-between text-xs text-[var(--tailwind-colors-slate-200)]">

@@ -111,6 +111,21 @@ describe("staleness", () => {
         expect(staleTooltip(undefined))
             .toBe("No recent updates from the list's maintainer. The list is still active and keeps blocking.");
     });
+
+    // tableRef: api-endpoint-behaviour #H10
+    it("words a group's tooltip for the whole category or group", () => {
+        expect(staleTooltip("2026-07-18T12:00:00Z", "category"))
+            .toBe("No list in this category has been updated since Jul 18, 2026. The category is still active and keeps blocking the domains it already contains.");
+        expect(staleTooltip(undefined, "category"))
+            .toBe("No list in this category has been updated recently. The category is still active and keeps blocking the domains it already contains.");
+        expect(staleTooltip("2026-07-18T12:00:00Z", "group"))
+            .toBe("No list in this group has been updated since Jul 18, 2026. The group is still active and keeps blocking the domains it already contains.");
+        // A malformed date falls back to the undated wording rather than failing the render.
+        expect(staleTooltip("not-a-date", "category")).toBe(staleTooltip(undefined, "category"));
+        expect(staleTooltip("not-a-date")).toBe(staleTooltip(undefined));
+        expect(staleTooltip(undefined, "group"))
+            .toBe("No list in this group has been updated recently. The group is still active and keeps blocking the domains it already contains.");
+    });
 });
 
 describe("description layout", () => {

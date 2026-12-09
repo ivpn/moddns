@@ -6,7 +6,16 @@ export const STALE_COPY = {
     tooltip: (date: string) =>
         `No updates from the list's maintainer since ${date}. The list is still active and keeps blocking.`,
     tooltipUndated: "No recent updates from the list's maintainer. The list is still active and keeps blocking.",
+    /** A group card is stale only when every list in it is; {date} is its most recent list update. */
+    groupTooltip: (scope: GroupScope, date: string) =>
+        `No list in this ${scope} has been updated since ${date}. The ${scope} is still active and keeps blocking the domains it already contains.`,
+    groupTooltipUndated: (scope: GroupScope) =>
+        `No list in this ${scope} has been updated recently. The ${scope} is still active and keeps blocking the domains it already contains.`,
 };
+
+/** What a Stale badge speaks for: one list, a category card, or another group card (Hagezi Native, NRD range). */
+export type StaleScope = "list" | GroupScope;
+export type GroupScope = "category" | "group";
 
 /** Anchor of the FAQ item that explains Stale lists. */
 export const STALE_FAQ_ID = "stale-blocklists";
@@ -90,6 +99,9 @@ export function anyStale(items: ModelBlocklist[]): boolean {
 // content_changed_at is UTC; show its own calendar day, not the viewer's local one.
 const utcDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
-export function staleTooltip(since?: string): string {
-    return since ? STALE_COPY.tooltip(utcDate.format(new Date(since))) : STALE_COPY.tooltipUndated;
+export function staleTooltip(since?: string, scope: StaleScope = "list"): string {
+    const when = since ? new Date(since) : null;
+    const date = when && !Number.isNaN(when.getTime()) ? utcDate.format(when) : "";
+    if (scope === "list") return date ? STALE_COPY.tooltip(date) : STALE_COPY.tooltipUndated;
+    return date ? STALE_COPY.groupTooltip(scope, date) : STALE_COPY.groupTooltipUndated(scope);
 }
