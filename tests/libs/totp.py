@@ -71,3 +71,14 @@ def totp_status(cookie: str):
     """The account's 2FA state as the app sees it (E14)."""
     with _api(cookie) as api_client:
         return AccountApi(api_client).api_v1_accounts_current_get().mfa.totp
+
+
+def cleanup_code(cookie: str, secret: str | None) -> str | None:
+    """The 2FA code a teardown deletion needs: one while 2FA is still on, else None.
+    Best effort: a failed lookup gives None, like the rest of test cleanup."""
+    if not secret:
+        return None
+    try:
+        return totp_code(secret) if totp_status(cookie).enabled else None
+    except ApiException:
+        return None
