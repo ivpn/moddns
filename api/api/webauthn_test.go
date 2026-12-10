@@ -163,6 +163,7 @@ func (suite *WebAuthnAPITestSuite) beginReauthSucceeds(purpose string) {
 	app := fiber.New()
 	app.Post("/", func(c *fiber.Ctx) error {
 		c.Locals(auth.ACCOUNT_ID, accountID.Hex())
+		c.Locals(auth.SESSION_TOKEN, "session-token")
 		return handler(c)
 	})
 
@@ -185,12 +186,33 @@ func (suite *WebAuthnAPITestSuite) beginReauthSucceeds(purpose string) {
 	suite.mockCache.AssertExpectations(suite.T())
 }
 
+// The passkey reauth begin limit is counted per session, so both reauth
+// endpoints refuse a request without one. specRef: F5, F6
+func (suite *WebAuthnAPITestSuite) TestReauthNeedsSession() {
+	server := suite.createServer()
+	for name, handler := range map[string]fiber.Handler{"begin": server.beginReauth(), "finish": server.finishReauth()} {
+		suite.Run(name, func() {
+			app := fiber.New()
+			app.Post("/", func(c *fiber.Ctx) error {
+				c.Locals(auth.ACCOUNT_ID, primitive.NewObjectID().Hex())
+				return handler(c)
+			})
+			req := httptest.NewRequest("POST", "/", bytes.NewReader([]byte(`{"purpose":"email_change"}`)))
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := app.Test(req)
+			suite.Require().NoError(err)
+			suite.Equal(http.StatusUnauthorized, resp.StatusCode)
+		})
+	}
+}
+
 func (suite *WebAuthnAPITestSuite) TestBeginReauthValidationError() {
 	server := suite.createServer()
 	handler := server.beginReauth()
 	app := fiber.New()
 	app.Post("/", func(c *fiber.Ctx) error {
 		c.Locals(auth.ACCOUNT_ID, primitive.NewObjectID().Hex())
+		c.Locals(auth.SESSION_TOKEN, "session-token")
 		return handler(c)
 	})
 
@@ -243,6 +265,7 @@ func (suite *WebAuthnAPITestSuite) TestFinishReauthSessionError() {
 	app := fiber.New()
 	app.Post("/", func(c *fiber.Ctx) error {
 		c.Locals(auth.ACCOUNT_ID, accountID)
+		c.Locals(auth.SESSION_TOKEN, "session-token")
 		return handler(c)
 	})
 
@@ -293,6 +316,7 @@ func (suite *WebAuthnAPITestSuite) TestFinishRejectsStateFromAnotherCeremonyOrAc
 			app := fiber.New()
 			app.Post("/", func(c *fiber.Ctx) error {
 				c.Locals(auth.ACCOUNT_ID, accountID)
+				c.Locals(auth.SESSION_TOKEN, "session-token")
 				return handler(c)
 			})
 
@@ -336,6 +360,7 @@ func (suite *WebAuthnAPITestSuite) TestFinishWithUnknownCeremonyIsRefused() {
 			app := fiber.New()
 			app.Post("/", func(c *fiber.Ctx) error {
 				c.Locals(auth.ACCOUNT_ID, accountID)
+				c.Locals(auth.SESSION_TOKEN, "session-token")
 				return handler(c)
 			})
 
@@ -376,6 +401,7 @@ func (suite *WebAuthnAPITestSuite) TestFinishWithoutCeremonyCookieIsRefused() {
 			app := fiber.New()
 			app.Post("/", func(c *fiber.Ctx) error {
 				c.Locals(auth.ACCOUNT_ID, primitive.NewObjectID().Hex())
+				c.Locals(auth.SESSION_TOKEN, "session-token")
 				return handler(c)
 			})
 
@@ -436,6 +462,7 @@ func (suite *WebAuthnAPITestSuite) TestBeginAddPasskeyRequiresVerification() {
 			app := fiber.New()
 			app.Post("/", func(c *fiber.Ctx) error {
 				c.Locals(auth.ACCOUNT_ID, accountID.Hex())
+				c.Locals(auth.SESSION_TOKEN, "session-token")
 				return handler(c)
 			})
 			req := httptest.NewRequest("POST", "/", bytes.NewReader([]byte(tt.body)))
@@ -497,6 +524,7 @@ func (suite *WebAuthnAPITestSuite) TestDeletePasskeyRequiresVerification() {
 			app := fiber.New()
 			app.Delete("/:id", func(c *fiber.Ctx) error {
 				c.Locals(auth.ACCOUNT_ID, accountID.Hex())
+				c.Locals(auth.SESSION_TOKEN, "session-token")
 				return handler(c)
 			})
 			req := httptest.NewRequest("DELETE", "/"+credentialID.Hex(), bytes.NewReader([]byte(tt.body)))
@@ -532,6 +560,7 @@ func (suite *WebAuthnAPITestSuite) TestDeleteLastPasskeyWithoutPasswordIsRefused
 	app := fiber.New()
 	app.Delete("/:id", func(c *fiber.Ctx) error {
 		c.Locals(auth.ACCOUNT_ID, accountID.Hex())
+		c.Locals(auth.SESSION_TOKEN, "session-token")
 		return handler(c)
 	})
 	req := httptest.NewRequest("DELETE", "/"+credentialID.Hex(), bytes.NewReader([]byte(`{"reauth_token":"reauth-token"}`)))
@@ -565,6 +594,7 @@ func (suite *WebAuthnAPITestSuite) TestGetPasskeysReportsUserVerification() {
 	app := fiber.New()
 	app.Get("/", func(c *fiber.Ctx) error {
 		c.Locals(auth.ACCOUNT_ID, accountID.Hex())
+		c.Locals(auth.SESSION_TOKEN, "session-token")
 		return handler(c)
 	})
 

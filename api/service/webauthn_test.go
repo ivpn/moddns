@@ -179,7 +179,10 @@ func TestFinishCeremoniesConsumeStateFromCache(t *testing.T) {
 		{"registration", func(svc *Service) error { return svc.FinishRegistration(ctx, "token", nil, "") }},
 		{"login", func(svc *Service) error { _, _, _, err := svc.FinishLogin(ctx, "token", nil, true); return err }},
 		{"add passkey", func(svc *Service) error { return svc.FinishAddPasskey(ctx, "acc-1", "token", nil) }},
-		{"reauth", func(svc *Service) error { _, err := svc.FinishReauth(ctx, "acc-1", "token", nil); return err }},
+		{"reauth", func(svc *Service) error {
+			_, err := svc.FinishReauth(ctx, "acc-1", "session", "token", nil)
+			return err
+		}},
 	}
 
 	for _, tt := range tests {

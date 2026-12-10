@@ -300,7 +300,9 @@ func (s *APIServer) beginAddPasskey() fiber.Handler {
 func (s *APIServer) beginReauth() fiber.Handler {
 	handler := func(c *fiber.Ctx) error {
 		accountId := auth.GetAccountID(c)
-		if accountId == "" {
+		// The begin limit is counted per session.
+		sessionToken := auth.GetSessionToken(c)
+		if accountId == "" || sessionToken == "" {
 			return HandleError(c, ErrUnauthorized, "unauthorized")
 		}
 
@@ -317,7 +319,7 @@ func (s *APIServer) beginReauth() fiber.Handler {
 			return HandleError(c, ErrValidationFailed, "validation failed", tags...)
 		}
 
-		options, token, err := s.Service.BeginReauth(c.UserContext(), req.Purpose, accountId)
+		options, token, err := s.Service.BeginReauth(c.UserContext(), req.Purpose, accountId, sessionToken)
 		if err != nil {
 			return HandleError(c, err, err.Error())
 		}
@@ -341,7 +343,9 @@ func (s *APIServer) beginReauth() fiber.Handler {
 func (s *APIServer) finishReauth() fiber.Handler {
 	handler := func(c *fiber.Ctx) error {
 		accountId := auth.GetAccountID(c)
-		if accountId == "" {
+		// The begin limit is counted per session.
+		sessionToken := auth.GetSessionToken(c)
+		if accountId == "" || sessionToken == "" {
 			return HandleError(c, ErrUnauthorized, "unauthorized")
 		}
 		tmpToken := c.Cookies(WebAuthnTempCookie)
@@ -352,7 +356,7 @@ func (s *APIServer) finishReauth() fiber.Handler {
 			return HandleError(c, passkey.ErrFinishReauth, err.Error())
 		}
 
-		reauthToken, err := s.Service.FinishReauth(c.UserContext(), accountId, tmpToken, httpReq)
+		reauthToken, err := s.Service.FinishReauth(c.UserContext(), accountId, sessionToken, tmpToken, httpReq)
 		// Finish reauth assertion (authenticates user without creating a session)
 		if err != nil {
 			return HandleError(c, err, "Failed to finish reauth")

@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"time"
@@ -113,9 +115,8 @@ func (s *Service) BeginLogin(ctx context.Context, email string) (*webauthn.Crede
 	return s.Webauthn.BeginLogin(ctx, passkeyUser(account, credentials))
 }
 
-func (s *Service) BeginReauth(ctx context.Context, purpose, accountId string) (*webauthn.CredentialAssertion, string, error) {
-	// Rate limiting
-	limiter := utils.IDLimiter{Cache: s.Cache, ID: accountId, Label: "reauth_" + purpose + "_begin", Max: s.Cfg.Service.IdLimiterMax, Exp: s.Cfg.Service.IdLimiterExpiration}
+func (s *Service) BeginReauth(ctx context.Context, purpose, accountId, sessionToken string) (*webauthn.CredentialAssertion, string, error) {
+	limiter := s.reauthBeginLimiter(sessionToken, purpose)
 	if err := limiter.Tick(); err != nil {
 		return nil, "", err
 	}
@@ -158,7 +159,7 @@ func passkeyMaySetPassword(acc *model.Account, purpose string) error {
 }
 
 // FinishReauth completes the WebAuthn reauthentication process and issues a reauth token
-func (s *Service) FinishReauth(ctx context.Context, accountID, tmpToken string, httpReq *http.Request) (*model.Token, error) {
+func (s *Service) FinishReauth(ctx context.Context, accountID, sessionToken, tmpToken string, httpReq *http.Request) (*model.Token, error) {
 	var acc *model.Account
 	result, err := s.Webauthn.FinishReauth(ctx, tmpToken, accountID, s.accountLoader(&acc, s.Store.GetCredentials), httpReq)
 	if err = s.recordAssertion(ctx, acc, result, ceremonyError(err, passkey.ErrFinishReauth)); err != nil {
@@ -175,7 +176,17 @@ func (s *Service) FinishReauth(ctx context.Context, accountID, tmpToken string, 
 	if err = s.Store.AddReauthToken(ctx, acc.ID.Hex(), *reauthTok, time.Now()); err != nil {
 		return nil, err
 	}
+	// The token is already issued, so a failed reset only leaves the count as it was.
+	limiter := s.reauthBeginLimiter(sessionToken, result.Purpose)
+	_ = limiter.Reset()
 	return reauthTok, nil
+}
+
+// reauthBeginLimiter counts unfinished passkey reauth ceremonies per session and purpose, so
+// one session's begins never block another session's. Keyed by a hash: the session token is a credential.
+func (s *Service) reauthBeginLimiter(sessionToken, purpose string) utils.IDLimiter {
+	sum := sha256.Sum256([]byte(sessionToken))
+	return utils.IDLimiter{Cache: s.Cache, ID: hex.EncodeToString(sum[:]), Label: "reauth_" + purpose + "_begin", Max: s.Cfg.Service.IdLimiterMax, Exp: s.Cfg.Service.IdLimiterExpiration}
 }
 
 // FinishLogin completes the WebAuthn login process

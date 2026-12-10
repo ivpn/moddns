@@ -43,6 +43,8 @@ const (
 	harnessOrigin  = "https://app.test.local"
 	harnessSubID   = "sub-1"
 	harnessSession = "pa-session"
+	// harnessLoginSession is the signed-in session reauth ceremonies run in.
+	harnessLoginSession = "login-session"
 )
 
 // passkeyStore keeps the accounts, credentials and login sessions the passkey flows
@@ -326,9 +328,9 @@ func (h *passkeyHarness) login(acc *model.Account, authenticator virtualwebauthn
 
 // reauth runs the reauth ceremony for purpose and returns the issued reauth token.
 func (h *passkeyHarness) reauth(acc *model.Account, purpose string, authenticator virtualwebauthn.Authenticator, cred virtualwebauthn.Credential) (*model.Token, error) {
-	options, token, err := h.svc.BeginReauth(h.ctx, purpose, acc.ID.Hex())
+	options, token, err := h.svc.BeginReauth(h.ctx, purpose, acc.ID.Hex(), harnessLoginSession)
 	require.NoError(h.t, err)
-	return h.svc.FinishReauth(h.ctx, acc.ID.Hex(), token, browserRequest(h.assert(options, authenticator, cred)))
+	return h.svc.FinishReauth(h.ctx, acc.ID.Hex(), harnessLoginSession, token, browserRequest(h.assert(options, authenticator, cred)))
 }
 
 // addPasskey runs the add-passkey ceremony, verified by a passkey_add reauth token.
@@ -537,7 +539,7 @@ func TestPasskeyHarnessReauth(t *testing.T) {
 		require.Contains(t, acc.Tokens, *token, purpose)
 	}
 
-	_, _, err := h.svc.BeginReauth(h.ctx, "unknown", acc.ID.Hex())
+	_, _, err := h.svc.BeginReauth(h.ctx, "unknown", acc.ID.Hex(), harnessLoginSession)
 	require.ErrorContains(t, err, "unsupported reauth purpose")
 }
 
@@ -719,7 +721,7 @@ func TestPasskeyHarnessCeremonyBinding(t *testing.T) {
 				return options, token
 			},
 			finish: func(h *passkeyHarness, acc *model.Account, token, response string) error {
-				_, err := h.svc.FinishReauth(h.ctx, acc.ID.Hex(), token, browserRequest(response))
+				_, err := h.svc.FinishReauth(h.ctx, acc.ID.Hex(), harnessLoginSession, token, browserRequest(response))
 				return err
 			},
 			wantErr: passkey.ErrFinishReauth,
@@ -727,7 +729,7 @@ func TestPasskeyHarnessCeremonyBinding(t *testing.T) {
 		{
 			name: "reauth state finished as login",
 			begin: func(h *passkeyHarness, acc *model.Account) (any, string) {
-				options, token, err := h.svc.BeginReauth(h.ctx, "email_change", acc.ID.Hex())
+				options, token, err := h.svc.BeginReauth(h.ctx, "email_change", acc.ID.Hex(), harnessLoginSession)
 				require.NoError(h.t, err)
 				return options, token
 			},
@@ -740,12 +742,12 @@ func TestPasskeyHarnessCeremonyBinding(t *testing.T) {
 		{
 			name: "reauth state finished by another account",
 			begin: func(h *passkeyHarness, acc *model.Account) (any, string) {
-				options, token, err := h.svc.BeginReauth(h.ctx, "email_change", acc.ID.Hex())
+				options, token, err := h.svc.BeginReauth(h.ctx, "email_change", acc.ID.Hex(), harnessLoginSession)
 				require.NoError(h.t, err)
 				return options, token
 			},
 			finish: func(h *passkeyHarness, acc *model.Account, token, response string) error {
-				_, err := h.svc.FinishReauth(h.ctx, primitive.NewObjectID().Hex(), token, browserRequest(response))
+				_, err := h.svc.FinishReauth(h.ctx, primitive.NewObjectID().Hex(), harnessLoginSession, token, browserRequest(response))
 				return err
 			},
 			wantErr: passkey.ErrFinishReauth,
@@ -960,7 +962,7 @@ func TestPasskeyHarnessWireFormats(t *testing.T) {
 	require.NoError(t, err)
 	recordCeremony("add_passkey", options, token)
 
-	loginOptions, token, err = h.svc.BeginReauth(h.ctx, "email_change", acc.ID.Hex())
+	loginOptions, token, err = h.svc.BeginReauth(h.ctx, "email_change", acc.ID.Hex(), harnessLoginSession)
 	require.NoError(t, err)
 	recordCeremony("reauth", loginOptions, token)
 
@@ -989,20 +991,46 @@ func TestPasskeyHarnessReauthPasswordSetNeedsNoPassword(t *testing.T) {
 	h := newPasskeyHarness(t)
 	acc, authenticator, cred := h.registered("reauth-password-set@example.com")
 
-	options, ceremony, err := h.svc.BeginReauth(h.ctx, "password_set", acc.ID.Hex())
+	options, ceremony, err := h.svc.BeginReauth(h.ctx, "password_set", acc.ID.Hex(), harnessLoginSession)
 	require.NoError(t, err)
 	password := "$2a$10$hash"
 	acc.Password = &password
-	_, err = h.svc.FinishReauth(h.ctx, acc.ID.Hex(), ceremony, browserRequest(h.assert(options, authenticator, cred)))
+	_, err = h.svc.FinishReauth(h.ctx, acc.ID.Hex(), harnessLoginSession, ceremony, browserRequest(h.assert(options, authenticator, cred)))
 	require.ErrorIs(t, err, account.ErrPasswordChangeNeedsPassword)
 	require.Empty(t, acc.Tokens, "no token issued")
 
-	_, _, err = h.svc.BeginReauth(h.ctx, "password_set", acc.ID.Hex())
+	_, _, err = h.svc.BeginReauth(h.ctx, "password_set", acc.ID.Hex(), harnessLoginSession)
 	require.ErrorIs(t, err, account.ErrPasswordChangeNeedsPassword)
 
 	token, err := h.reauth(acc, "email_change", authenticator, cred)
 	require.NoError(t, err, "other purposes are unaffected")
 	require.Equal(t, auth.TokenTypeReauthEmailChange, token.Type)
+}
+
+// The begin limit counts unfinished ceremonies per session and purpose: a successful reauth
+// clears the count, and begins in one session never limit another. specRef: F5, F6
+func TestPasskeyHarnessReauthBeginLimitClearedOnSuccess(t *testing.T) {
+	t.Parallel()
+	h := newPasskeyHarness(t)
+	h.svc.Cfg.Service.IdLimiterMax = 2
+	acc, authenticator, cred := h.registered("reauth-begin-limit@example.com")
+
+	for i := range 5 {
+		_, err := h.reauth(acc, "passkey_add", authenticator, cred)
+		require.NoError(t, err, "successful reauth %d", i+1)
+	}
+
+	for range 2 {
+		_, _, err := h.svc.BeginReauth(h.ctx, "profile_export", acc.ID.Hex(), harnessLoginSession)
+		require.NoError(t, err)
+	}
+	_, _, err := h.svc.BeginReauth(h.ctx, "profile_export", acc.ID.Hex(), harnessLoginSession)
+	require.ErrorIs(t, err, account.ErrReauthRateLimited, "unfinished begins stay limited")
+	_, _, err = h.svc.BeginReauth(h.ctx, "profile_export", acc.ID.Hex(), "another-session")
+	require.NoError(t, err, "the count is per session")
+
+	_, err = h.reauth(acc, "passkey_delete", authenticator, cred)
+	require.NoError(t, err, "the count is per purpose")
 }
 
 // Issuing a token removes the account's expired reauth tokens and keeps the rest.

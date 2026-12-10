@@ -245,8 +245,8 @@ func (_c *Servicer_BeginLogin_Call) RunAndReturn(run func(ctx context.Context, e
 }
 
 // BeginReauth provides a mock function for the type Servicer
-func (_mock *Servicer) BeginReauth(ctx context.Context, purpose string, accountID string) (*webauthn.CredentialAssertion, string, error) {
-	ret := _mock.Called(ctx, purpose, accountID)
+func (_mock *Servicer) BeginReauth(ctx context.Context, purpose string, accountID string, sessionToken string) (*webauthn.CredentialAssertion, string, error) {
+	ret := _mock.Called(ctx, purpose, accountID, sessionToken)
 
 	if len(ret) == 0 {
 		panic("no return value specified for BeginReauth")
@@ -255,23 +255,23 @@ func (_mock *Servicer) BeginReauth(ctx context.Context, purpose string, accountI
 	var r0 *webauthn.CredentialAssertion
 	var r1 string
 	var r2 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (*webauthn.CredentialAssertion, string, error)); ok {
-		return returnFunc(ctx, purpose, accountID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (*webauthn.CredentialAssertion, string, error)); ok {
+		return returnFunc(ctx, purpose, accountID, sessionToken)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) *webauthn.CredentialAssertion); ok {
-		r0 = returnFunc(ctx, purpose, accountID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) *webauthn.CredentialAssertion); ok {
+		r0 = returnFunc(ctx, purpose, accountID, sessionToken)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*webauthn.CredentialAssertion)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) string); ok {
-		r1 = returnFunc(ctx, purpose, accountID)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) string); ok {
+		r1 = returnFunc(ctx, purpose, accountID, sessionToken)
 	} else {
 		r1 = ret.Get(1).(string)
 	}
-	if returnFunc, ok := ret.Get(2).(func(context.Context, string, string) error); ok {
-		r2 = returnFunc(ctx, purpose, accountID)
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, string, string) error); ok {
+		r2 = returnFunc(ctx, purpose, accountID, sessionToken)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -287,11 +287,12 @@ type Servicer_BeginReauth_Call struct {
 //   - ctx context.Context
 //   - purpose string
 //   - accountID string
-func (_e *Servicer_Expecter) BeginReauth(ctx interface{}, purpose interface{}, accountID interface{}) *Servicer_BeginReauth_Call {
-	return &Servicer_BeginReauth_Call{Call: _e.mock.On("BeginReauth", ctx, purpose, accountID)}
+//   - sessionToken string
+func (_e *Servicer_Expecter) BeginReauth(ctx interface{}, purpose interface{}, accountID interface{}, sessionToken interface{}) *Servicer_BeginReauth_Call {
+	return &Servicer_BeginReauth_Call{Call: _e.mock.On("BeginReauth", ctx, purpose, accountID, sessionToken)}
 }
 
-func (_c *Servicer_BeginReauth_Call) Run(run func(ctx context.Context, purpose string, accountID string)) *Servicer_BeginReauth_Call {
+func (_c *Servicer_BeginReauth_Call) Run(run func(ctx context.Context, purpose string, accountID string, sessionToken string)) *Servicer_BeginReauth_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -305,10 +306,15 @@ func (_c *Servicer_BeginReauth_Call) Run(run func(ctx context.Context, purpose s
 		if args[2] != nil {
 			arg2 = args[2].(string)
 		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -319,7 +325,7 @@ func (_c *Servicer_BeginReauth_Call) Return(v *webauthn.CredentialAssertion, s s
 	return _c
 }
 
-func (_c *Servicer_BeginReauth_Call) RunAndReturn(run func(ctx context.Context, purpose string, accountID string) (*webauthn.CredentialAssertion, string, error)) *Servicer_BeginReauth_Call {
+func (_c *Servicer_BeginReauth_Call) RunAndReturn(run func(ctx context.Context, purpose string, accountID string, sessionToken string) (*webauthn.CredentialAssertion, string, error)) *Servicer_BeginReauth_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -2140,8 +2146,8 @@ func (_c *Servicer_FinishLogin_Call) RunAndReturn(run func(ctx context.Context, 
 }
 
 // FinishReauth provides a mock function for the type Servicer
-func (_mock *Servicer) FinishReauth(ctx context.Context, accountID string, token string, httpReq *http.Request) (*model.Token, error) {
-	ret := _mock.Called(ctx, accountID, token, httpReq)
+func (_mock *Servicer) FinishReauth(ctx context.Context, accountID string, sessionToken string, token string, httpReq *http.Request) (*model.Token, error) {
+	ret := _mock.Called(ctx, accountID, sessionToken, token, httpReq)
 
 	if len(ret) == 0 {
 		panic("no return value specified for FinishReauth")
@@ -2149,18 +2155,18 @@ func (_mock *Servicer) FinishReauth(ctx context.Context, accountID string, token
 
 	var r0 *model.Token
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *http.Request) (*model.Token, error)); ok {
-		return returnFunc(ctx, accountID, token, httpReq)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, *http.Request) (*model.Token, error)); ok {
+		return returnFunc(ctx, accountID, sessionToken, token, httpReq)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *http.Request) *model.Token); ok {
-		r0 = returnFunc(ctx, accountID, token, httpReq)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, *http.Request) *model.Token); ok {
+		r0 = returnFunc(ctx, accountID, sessionToken, token, httpReq)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*model.Token)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, *http.Request) error); ok {
-		r1 = returnFunc(ctx, accountID, token, httpReq)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string, *http.Request) error); ok {
+		r1 = returnFunc(ctx, accountID, sessionToken, token, httpReq)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -2175,13 +2181,14 @@ type Servicer_FinishReauth_Call struct {
 // FinishReauth is a helper method to define mock.On call
 //   - ctx context.Context
 //   - accountID string
+//   - sessionToken string
 //   - token string
 //   - httpReq *http.Request
-func (_e *Servicer_Expecter) FinishReauth(ctx interface{}, accountID interface{}, token interface{}, httpReq interface{}) *Servicer_FinishReauth_Call {
-	return &Servicer_FinishReauth_Call{Call: _e.mock.On("FinishReauth", ctx, accountID, token, httpReq)}
+func (_e *Servicer_Expecter) FinishReauth(ctx interface{}, accountID interface{}, sessionToken interface{}, token interface{}, httpReq interface{}) *Servicer_FinishReauth_Call {
+	return &Servicer_FinishReauth_Call{Call: _e.mock.On("FinishReauth", ctx, accountID, sessionToken, token, httpReq)}
 }
 
-func (_c *Servicer_FinishReauth_Call) Run(run func(ctx context.Context, accountID string, token string, httpReq *http.Request)) *Servicer_FinishReauth_Call {
+func (_c *Servicer_FinishReauth_Call) Run(run func(ctx context.Context, accountID string, sessionToken string, token string, httpReq *http.Request)) *Servicer_FinishReauth_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -2195,15 +2202,20 @@ func (_c *Servicer_FinishReauth_Call) Run(run func(ctx context.Context, accountI
 		if args[2] != nil {
 			arg2 = args[2].(string)
 		}
-		var arg3 *http.Request
+		var arg3 string
 		if args[3] != nil {
-			arg3 = args[3].(*http.Request)
+			arg3 = args[3].(string)
+		}
+		var arg4 *http.Request
+		if args[4] != nil {
+			arg4 = args[4].(*http.Request)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -2214,7 +2226,7 @@ func (_c *Servicer_FinishReauth_Call) Return(token1 *model.Token, err error) *Se
 	return _c
 }
 
-func (_c *Servicer_FinishReauth_Call) RunAndReturn(run func(ctx context.Context, accountID string, token string, httpReq *http.Request) (*model.Token, error)) *Servicer_FinishReauth_Call {
+func (_c *Servicer_FinishReauth_Call) RunAndReturn(run func(ctx context.Context, accountID string, sessionToken string, token string, httpReq *http.Request) (*model.Token, error)) *Servicer_FinishReauth_Call {
 	_c.Call.Return(run)
 	return _c
 }
