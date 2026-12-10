@@ -102,6 +102,27 @@ describe('UpdatePasswordDialog', () => {
         });
     });
 
+    // specRef: api-endpoint-behaviour B15
+    it('asks for a new token after the dialog was closed and reopened', async () => {
+        patchMock.mockRejectedValue({ response: { status: 400, data: { error: 'password does not meet complexity requirements' } } });
+        const fill = () => {
+            fireEvent.change(screen.getByLabelText('Old password'), { target: { value: 'OldPassword123!' } });
+            fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'weak' } });
+            fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'weak' } });
+            fireEvent.click(screen.getByText('Save change'));
+        };
+        const { rerender } = render(<UpdatePasswordDialog open={true} onOpenChange={() => { }} />);
+        fill();
+        await waitFor(() => expect(patchMock).toHaveBeenCalledTimes(1));
+
+        rerender(<UpdatePasswordDialog open={false} onOpenChange={() => { }} />);
+        rerender(<UpdatePasswordDialog open={true} onOpenChange={() => { }} />);
+        fill();
+
+        await waitFor(() => expect(patchMock).toHaveBeenCalledTimes(2));
+        expect(reauthMock).toHaveBeenCalledTimes(2);
+    });
+
     describe('account without a password (passkey only)', () => {
         beforeEach(() => {
             beginPasswordSetReauthMock.mockClear();

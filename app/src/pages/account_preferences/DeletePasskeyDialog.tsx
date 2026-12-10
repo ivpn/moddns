@@ -29,7 +29,7 @@ export default function DeletePasskeyDialog({
     passkeyName = "passkey",
 }: DeletePasskeyDialogProps): JSX.Element {
     const account = useAppStore(s => s.account);
-    const { verification, onChange: onVerificationChange, reauthToken } = useIdentityVerification();
+    const { verification, onChange: onVerificationChange, reauthToken } = useIdentityVerification(open);
     const handleConfirm = () => {
         if (verification) onConfirm(() => reauthToken('passkey_delete'));
     };

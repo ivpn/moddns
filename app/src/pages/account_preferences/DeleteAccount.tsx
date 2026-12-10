@@ -32,7 +32,7 @@ export default function DeleteAccountDialog({
     loading = false,
 }: DeleteAccountProps): JSX.Element {
     const account = useAppStore(s => s.account);
-    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification();
+    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
     const [deletionCode, setDeletionCode] = useState<string>('');
     const [userCode, setUserCode] = useState<string>('');
     const [isGenerating, setIsGenerating] = useState(false);

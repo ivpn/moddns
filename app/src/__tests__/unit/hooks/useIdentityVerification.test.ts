@@ -14,9 +14,18 @@ const refusal = (status: number, error: string) =>
     Object.assign(new Error('Request failed'), { isAxiosError: true, response: { status, data: { error } } });
 
 function setup(verification: { currentPassword?: string; otp?: string; reauthToken?: string }) {
-    const hook = renderHook(() => useIdentityVerification());
+    const hook = renderHook(({ open }) => useIdentityVerification(open), { initialProps: { open: true } });
     act(() => hook.result.current.onChange(verification));
     return hook;
+}
+
+type Hook = ReturnType<typeof setup>;
+
+/** Closes the dialog, reopens it and enters the same verification again. */
+function closeAndReopen(hook: Hook, verification: { currentPassword?: string; otp?: string }) {
+    hook.rerender({ open: false });
+    hook.rerender({ open: true });
+    act(() => hook.result.current.onChange(verification));
 }
 
 // specRef: api-endpoint-behaviour B15
@@ -99,7 +108,70 @@ describe('useIdentityVerification - reauth token', () => {
     });
 
     it('refuses without a verification', async () => {
-        const { result } = renderHook(() => useIdentityVerification());
+        const { result } = renderHook(() => useIdentityVerification(true));
         await expect(result.current.reauthToken('profile_export')).rejects.toThrow('Verify your identity first.');
+    });
+});
+
+// specRef: api-endpoint-behaviour B15
+describe('useIdentityVerification - closing the dialog', () => {
+    const input = { currentPassword: 'pw', otp: '123456' };
+
+    beforeEach(() => {
+        let issued = 0;
+        reauthPost.mockReset().mockImplementation(() =>
+            Promise.resolve({ data: { reauth_token: `issued-${++issued}`, expires_at: new Date(Date.now() + 300_000).toISOString() } } as never));
+    });
+
+    it('drops the verification', () => {
+        const hook = setup(input);
+        expect(hook.result.current.verification).toEqual(input);
+        hook.rerender({ open: false });
+        expect(hook.result.current.verification).toBeNull();
+    });
+
+    it('ignores a passkey token reported after the dialog closed', () => {
+        const hook = setup(input);
+        hook.rerender({ open: false });
+        act(() => hook.result.current.onChange({ reauthToken: 'late-passkey' } as never));
+        expect(hook.result.current.verification).toBeNull();
+    });
+
+    it('drops a token whose request failed without using it', async () => {
+        const hook = setup(input);
+        await hook.result.current.reauthToken('account_deletion');
+        act(() => hook.result.current.requestFailed(refusal(400, 'invalid deletion code')));
+        closeAndReopen(hook, input);
+        await expect(hook.result.current.reauthToken('account_deletion')).resolves.toBe('issued-2');
+    });
+
+    it('drops the token handed out to the last request', async () => {
+        const hook = setup(input);
+        await hook.result.current.reauthToken('account_deletion');
+        closeAndReopen(hook, input);
+        act(() => hook.result.current.requestFailed(refusal(400, 'invalid deletion code')));
+        await expect(hook.result.current.reauthToken('account_deletion')).resolves.toBe('issued-2');
+    });
+
+    it('does not keep a token issued after the dialog closed', async () => {
+        let resolve!: (value: unknown) => void;
+        reauthPost.mockImplementationOnce(() => new Promise(r => { resolve = r; }) as never);
+        const hook = setup(input);
+        const pending = hook.result.current.reauthToken('account_deletion');
+        hook.rerender({ open: false });
+        resolve({ data: { reauth_token: 'late', expires_at: new Date(Date.now() + 300_000).toISOString() } });
+        await expect(pending).resolves.toBe('late');
+        hook.rerender({ open: true });
+        act(() => hook.result.current.onChange(input));
+        act(() => hook.result.current.requestFailed(refusal(400, 'invalid deletion code')));
+        await expect(hook.result.current.reauthToken('account_deletion')).resolves.toBe('issued-1');
+    });
+
+    it('keeps the retry token while the dialog stays open', async () => {
+        const hook = setup(input);
+        await hook.result.current.reauthToken('email_change');
+        act(() => hook.result.current.requestFailed(refusal(400, 'new email address is the same as the current one')));
+        hook.rerender({ open: true });
+        await expect(hook.result.current.reauthToken('email_change')).resolves.toBe('issued-1');
     });
 });

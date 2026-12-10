@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { IdentityVerification } from '@/components/dialogs/VerifyIdentityFields';
 import { issueReauthToken, isReauthTokenRefusal, type IssuedReauthToken, type ReauthPurpose } from '@/lib/reauth';
 
@@ -22,17 +22,33 @@ const TOKEN_KEPT_ON_REFUSAL: ReadonlySet<ReauthPurpose> = new Set<ReauthPurpose>
  * passkey again and keep the typed 2FA code. A password-issued token whose request was refused
  * by an operation that leaves it unused (TOKEN_KEPT_ON_REFUSAL) is reused by the retry with the
  * same input, so the retry does not use up a second 2FA code; any other token is dropped.
+ *
+ * `open` is the dialog's open flag: closing the dialog drops the verification and every token.
  */
-export function useIdentityVerification() {
+export function useIdentityVerification(open: boolean) {
     const [verification, setVerification] = useState<IdentityVerification | null>(null);
     const [passkeyResetKey, setPasskeyResetKey] = useState(0);
     // The last token handed out, while the outcome of its request is unknown.
     const handedOut = useRef<KeyedToken | null>(null);
     // A token whose request failed without using it.
     const reusable = useRef<KeyedToken | null>(null);
+    // Counts closes, so a token issued after the dialog closed is not kept.
+    const session = useRef(0);
+    const isOpen = useRef(open);
+    isOpen.current = open;
+
+    // Dropped on close so typed credentials and tokens do not outlive the dialog.
+    useEffect(() => {
+        if (open) return;
+        session.current++;
+        handedOut.current = reusable.current = null;
+        setVerification(null);
+    }, [open]);
 
     const onChange = useCallback((v: IdentityVerification | null) => {
         if (!v) handedOut.current = reusable.current = null;
+        // The fields stay mounted while the dialog fades out; what they report then is not kept.
+        else if (!isOpen.current) return;
         setVerification(v);
     }, []);
 
@@ -43,10 +59,11 @@ export function useIdentityVerification() {
         const key = JSON.stringify([purpose, v.currentPassword, v.otp]);
         const retry = reusable.current;
         reusable.current = handedOut.current = null;
+        const started = session.current;
         const token = retry?.key === key && retry.expiresAt - EXPIRY_MARGIN_MS > Date.now()
             ? retry
             : { ...(await issueReauthToken(v, purpose)), key, purpose };
-        handedOut.current = token;
+        if (session.current === started) handedOut.current = token;
         return token.token;
     }, [verification]);
 

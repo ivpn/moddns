@@ -19,13 +19,14 @@ interface RegenerateBackupCodesDialogProps {
 /** Replaces every backup code with a new set (api-endpoint-behaviour E13), confirmed with the password or a
  *  passkey and a 2FA code. */
 export default function RegenerateBackupCodesDialog({ open, onOpenChange }: RegenerateBackupCodesDialogProps) {
-    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification();
+    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
     const [submitting, setSubmitting] = useState(false);
     const [codes, setCodes] = useState<string[] | null>(null);
     const account = useAppStore(s => s.account);
     const setAccount = useAppStore(s => s.setAccount);
-    // The new codes are shown only once: the dialog stays open until the user confirms they saved them.
-    const holdOpen = codes !== null;
+    // The new codes are shown only once: the dialog stays open while they are created and until
+    // the user confirms they saved them.
+    const holdOpen = codes !== null || submitting;
 
     useEffect(() => {
         if (open) setCodes(null);
@@ -69,6 +70,8 @@ export default function RegenerateBackupCodesDialog({ open, onOpenChange }: Rege
                 showCloseButton={!holdOpen}
                 onInteractOutside={e => { if (holdOpen) e.preventDefault(); }}
                 onEscapeKeyDown={e => { if (holdOpen) e.preventDefault(); }}
+                // Fires once the exit animation has finished, so the codes stay on screen while it runs.
+                onCloseAutoFocus={() => setCodes(null)}
             >
                 <DialogHeader className="p-4 sm:p-6 pb-0 sm:pb-0 pr-12">
                     <DialogTitle className="text-lg font-semibold text-[var(--tailwind-colors-slate-50)] tracking-[-0.45px] leading-[18px] font-['Roboto_Flex-SemiBold',Helvetica]">

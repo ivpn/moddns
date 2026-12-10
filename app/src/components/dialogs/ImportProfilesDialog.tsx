@@ -45,7 +45,7 @@ export default function ImportProfilesDialog({ open, onOpenChange }: ImportProfi
     const [fileError, setFileError] = useState<string | null>(null);
     const [importError, setImportError] = useState<string | null>(null);
 
-    const { verification, onChange: setVerification, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification();
+    const { verification, onChange: setVerification, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
     const onVerificationChange = useCallback((v: IdentityVerification | null) => {
         setVerification(v);
         setImportError(null);

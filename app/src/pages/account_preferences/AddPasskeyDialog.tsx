@@ -24,7 +24,7 @@ interface AddPasskeyDialogProps {
 
 export default function AddPasskeyDialog({ open, onOpenChange, onConfirm, loading = false }: AddPasskeyDialogProps): JSX.Element {
     const account = useAppStore(s => s.account);
-    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification();
+    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
 
     const confirm = async () => {
         if (!verification) return;

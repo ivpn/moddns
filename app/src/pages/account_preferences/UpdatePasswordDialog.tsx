@@ -28,7 +28,7 @@ export default function UpdatePasswordDialog({ open, onOpenChange }: { open: boo
     const [closing, setClosing] = useState(false);
     const [otp, setOtp] = useState("");
     const [otpValid, setOtpValid] = useState(false);
-    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification();
+    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
     const account = useAppStore(s => s.account);
     const setAccount = useAppStore(s => s.setAccount);
     const passwordAvailable = useMemo(() => {

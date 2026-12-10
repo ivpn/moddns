@@ -27,7 +27,7 @@ export default function ChangeEmailDialog({ open, onOpenChange, account, onChang
     const [step, setStep] = useState<'details' | 'confirm'>('details');
     const [newEmail, setNewEmail] = useState('');
     const [confirmEmail, setConfirmEmail] = useState('');
-    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification();
+    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
     const [submitting, setSubmitting] = useState(false);
     const setAccount = useAppStore(s => s.setAccount);
 
