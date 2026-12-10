@@ -23,6 +23,8 @@ if (!Blob.prototype.text) {
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useProfileExport } from '@/hooks/useProfileExport';
+import { CODE_USED_MESSAGE, REAUTH_AGAIN_MESSAGE, REAUTH_TOO_MANY_ATTEMPTS_MESSAGE } from '@/lib/authToasts';
+import { ReauthCodeUsedError } from '@/lib/reauth';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -87,7 +89,8 @@ describe('useProfileExport — blob error parsing', () => {
         vi.clearAllMocks();
     });
 
-    it('parses JSON blob on a refused reauth token and toasts the server message', async () => {
+    // specRef: api-endpoint-behaviour B15
+    it('parses JSON blob on a refused reauth token and asks to confirm again', async () => {
         mockPost.mockRejectedValueOnce(
             makeAxiosError(400, { error: 'invalid reauth token' })
         );
@@ -104,7 +107,7 @@ describe('useProfileExport — blob error parsing', () => {
         });
 
         expect(caught).not.toBeNull();
-        expect(mockToastError).toHaveBeenCalledWith('invalid reauth token');
+        expect(mockToastError).toHaveBeenCalledWith(REAUTH_AGAIN_MESSAGE);
     });
 
     it('toasts the parsed server message on a 401 reauth failure', async () => {
@@ -195,5 +198,25 @@ describe('useProfileExport - reauth token', () => {
         });
         expect(mockPost).not.toHaveBeenCalled();
         expect(mockToastError).toHaveBeenCalledWith('invalid current password');
+    });
+
+    // specRef: api-endpoint-behaviour B15
+    it('names the reauth lock when the password exchange is refused with 429', async () => {
+        const locked = Object.assign(new Error('Request failed'), { response: { status: 429, data: { error: 'reauth rate limited' } } });
+        const { result } = renderHook(() => useProfileExport());
+        await act(async () => {
+            await expect(result.current.exportProfiles({ scope: 'all', reauthToken: () => Promise.reject(locked) })).rejects.toBe(locked);
+        });
+        expect(mockToastError).toHaveBeenCalledWith(REAUTH_TOO_MANY_ATTEMPTS_MESSAGE);
+    });
+
+    // specRef: api-endpoint-behaviour B15
+    it('asks for a new code when the used one would be sent again', async () => {
+        const used = new ReauthCodeUsedError();
+        const { result } = renderHook(() => useProfileExport());
+        await act(async () => {
+            await expect(result.current.exportProfiles({ scope: 'all', reauthToken: () => Promise.reject(used) })).rejects.toBe(used);
+        });
+        expect(mockToastError).toHaveBeenCalledWith(CODE_USED_MESSAGE);
     });
 });

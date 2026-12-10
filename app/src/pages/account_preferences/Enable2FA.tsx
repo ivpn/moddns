@@ -15,6 +15,7 @@ import { useAppStore } from "@/store/general";
 import BackupCodesView from "@/components/dialogs/BackupCodesView";
 import TwoFactorCodeInput from "@/components/TwoFactorCodeInput";
 import { totpErrorMessage } from "@/lib/authToasts";
+import { reauthErrorMessage } from "@/lib/reauth";
 import VerifyIdentityFields from "@/components/dialogs/VerifyIdentityFields";
 import { useIdentityVerification } from '@/hooks/useIdentityVerification';
 import { beginTotpEnableReauth } from "@/lib/webauthn";
@@ -41,7 +42,7 @@ export default function TwoFactorAuthDialog({ open, onOpenChange, onEnabled }: T
     const [backupCodesConfirmed, setBackupCodesConfirmed] = useState(false);
     const account = useAppStore(s => s.account);
     const setAccount = useAppStore(s => s.setAccount);
-    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification();
+    const { verification, onChange: onVerificationChange, passkeyResetKey, codeResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
 
     useEffect(() => {
         if (open) {
@@ -72,8 +73,7 @@ export default function TwoFactorAuthDialog({ open, onOpenChange, onEnabled }: T
             setUri(res.data.uri || "");
         } catch (e: unknown) {
             requestFailed(e);
-            const axiosErr = e as { response?: { data?: { error?: string } } };
-            toast.error(totpErrorMessage(axiosErr?.response?.data?.error, "Failed to fetch 2FA setup data."));
+            toast.error(reauthErrorMessage(e, "Failed to fetch 2FA setup data."));
         } finally {
             setLoading(false);
         }
@@ -182,6 +182,7 @@ export default function TwoFactorAuthDialog({ open, onOpenChange, onEnabled }: T
                                     beginPasskeyReauth={beginTotpEnableReauth}
                                     onChange={onVerificationChange}
                                     passkeyResetKey={passkeyResetKey}
+                                    codeResetKey={codeResetKey}
                                     autoFocus
                                     disabled={loading}
                                 />

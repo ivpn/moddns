@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import BackupCodesView from '@/components/dialogs/BackupCodesView';
 import VerifyIdentityFields from '@/components/dialogs/VerifyIdentityFields';
 import { useIdentityVerification } from '@/hooks/useIdentityVerification';
-import { totpErrorMessage } from '@/lib/authToasts';
+import { reauthErrorMessage } from '@/lib/reauth';
 import { beginBackupCodesRegenerateReauth } from '@/lib/webauthn';
 import { useAppStore } from '@/store/general';
 
@@ -19,7 +19,7 @@ interface RegenerateBackupCodesDialogProps {
 /** Replaces every backup code with a new set (api-endpoint-behaviour E13), confirmed with the password or a
  *  passkey and a 2FA code. */
 export default function RegenerateBackupCodesDialog({ open, onOpenChange }: RegenerateBackupCodesDialogProps) {
-    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification();
+    const { verification, onChange: onVerificationChange, passkeyResetKey, codeResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
     const [submitting, setSubmitting] = useState(false);
     const [codes, setCodes] = useState<string[] | null>(null);
     const account = useAppStore(s => s.account);
@@ -54,8 +54,7 @@ export default function RegenerateBackupCodesDialog({ open, onOpenChange }: Rege
             void refreshAccount();
         } catch (e: unknown) {
             requestFailed(e);
-            const axiosErr = e as { response?: { data?: { error?: string } } };
-            toast.error(totpErrorMessage(axiosErr?.response?.data?.error, 'Failed to regenerate backup codes.'));
+            toast.error(reauthErrorMessage(e, 'Failed to regenerate backup codes.'));
         } finally {
             setSubmitting(false);
         }
@@ -90,6 +89,7 @@ export default function RegenerateBackupCodesDialog({ open, onOpenChange }: Rege
                                 beginPasskeyReauth={beginBackupCodesRegenerateReauth}
                                 onChange={onVerificationChange}
                                 passkeyResetKey={passkeyResetKey}
+                                codeResetKey={codeResetKey}
                                 requireCode
                                 onSubmit={regenerate}
                                 codeTestId="regenerate-backup-codes-code"

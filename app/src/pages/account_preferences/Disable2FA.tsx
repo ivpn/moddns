@@ -9,7 +9,7 @@ import VerifyIdentityFields from "@/components/dialogs/VerifyIdentityFields";
 import { useIdentityVerification } from '@/hooks/useIdentityVerification';
 import { useState } from "react";
 import { toast } from "sonner";
-import { totpErrorMessage } from "@/lib/authToasts";
+import { reauthErrorMessage } from "@/lib/reauth";
 import { beginTotpDisableReauth } from "@/lib/webauthn";
 import api from "@/api/api";
 import { Loader2 } from "lucide-react";
@@ -22,7 +22,7 @@ interface Disable2FADialogProps {
 }
 
 export default function Disable2FADialog({ open, onOpenChange, onDisabled }: Disable2FADialogProps) {
-    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification();
+    const { verification, onChange: onVerificationChange, passkeyResetKey, codeResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
     const [loading, setLoading] = useState(false);
     const account = useAppStore(s => s.account);
     const setAccount = useAppStore(s => s.setAccount);
@@ -50,8 +50,7 @@ export default function Disable2FADialog({ open, onOpenChange, onDisabled }: Dis
             onOpenChange(false);
         } catch (e: unknown) {
             requestFailed(e);
-            const axiosErr = e as { response?: { data?: { error?: string } } };
-            toast.error(totpErrorMessage(axiosErr?.response?.data?.error, "Failed to disable 2FA."));
+            toast.error(reauthErrorMessage(e, "Failed to disable 2FA."));
         } finally {
             setLoading(false);
         }
@@ -76,6 +75,7 @@ export default function Disable2FADialog({ open, onOpenChange, onDisabled }: Dis
                             beginPasskeyReauth={beginTotpDisableReauth}
                             onChange={onVerificationChange}
                             passkeyResetKey={passkeyResetKey}
+                            codeResetKey={codeResetKey}
                             requireCode
                             onSubmit={handleDisable2FA}
                             codeTestId="disable-2fa-code"

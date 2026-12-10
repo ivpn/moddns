@@ -4,6 +4,7 @@ import API from '@/api/api';
 import type { ModelExportEnvelope } from '@/api/client/api';
 import { RequestsImportRequestModeEnum } from '@/api/client/api';
 import { importErrorMessage } from '@/lib/importExportErrors';
+import { ReauthCodeUsedError } from '@/lib/reauth';
 
 export interface ImportProfilesInput {
   payload: ModelExportEnvelope;
@@ -54,7 +55,7 @@ export function useProfileImport(): {
       const status = axiosError.response?.status;
       const serverError = axiosError.response?.data?.error;
 
-      toast.error(importErrorMessage(status, serverError));
+      toast.error(error instanceof ReauthCodeUsedError ? error.message : importErrorMessage(status, serverError));
       throw error;
     } finally {
       setIsImporting(false);

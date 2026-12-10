@@ -11,7 +11,7 @@ import { ModelAccountUpdateOperationEnum, ModelAccountUpdatePathEnum } from '@/a
 import { useAppStore } from '@/store/general';
 import { DialogActions } from '@/components/dialogs/DialogLayout';
 import { beginEmailChangeReauth } from '@/lib/webauthn';
-import { totpErrorMessage } from '@/lib/authToasts';
+import { reauthErrorMessage } from '@/lib/reauth';
 
 interface ChangeEmailDialogProps {
     open: boolean;
@@ -27,7 +27,7 @@ export default function ChangeEmailDialog({ open, onOpenChange, account, onChang
     const [step, setStep] = useState<'details' | 'confirm'>('details');
     const [newEmail, setNewEmail] = useState('');
     const [confirmEmail, setConfirmEmail] = useState('');
-    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification();
+    const { verification, onChange: onVerificationChange, passkeyResetKey, codeResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
     const [submitting, setSubmitting] = useState(false);
     const setAccount = useAppStore(s => s.setAccount);
 
@@ -37,6 +37,12 @@ export default function ChangeEmailDialog({ open, onOpenChange, account, onChang
             setConfirmEmail('');
         }
     }, [open]);
+
+    // A failure that clears the 2FA code or the passkey check leaves nothing to submit: go back to
+    // the step that shows those fields.
+    useEffect(() => {
+        if (step === 'confirm' && !verification) setStep('details');
+    }, [step, verification]);
 
     const emailsMatch = confirmEmail !== '' && normalizeEmail(confirmEmail) === normalizeEmail(newEmail);
     const showMismatch = confirmEmail !== '' && !emailsMatch;
@@ -83,8 +89,7 @@ export default function ChangeEmailDialog({ open, onOpenChange, account, onChang
             onChanged();
         } catch (e) {
             requestFailed(e);
-            const err = e as { response?: { data?: { error?: string } } };
-            toast.error(totpErrorMessage(err.response?.data?.error, 'Failed to update email'));
+            toast.error(reauthErrorMessage(e, 'Failed to update email'));
         } finally {
             setSubmitting(false);
         }
@@ -127,6 +132,7 @@ export default function ChangeEmailDialog({ open, onOpenChange, account, onChang
                         beginPasskeyReauth={beginEmailChangeReauth}
                         onChange={onVerificationChange}
                         passkeyResetKey={passkeyResetKey}
+                        codeResetKey={codeResetKey}
                         onSubmit={handleContinue}
                         codeTestId="change-email-code"
                         disabled={submitting}

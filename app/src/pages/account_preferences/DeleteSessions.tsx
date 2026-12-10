@@ -12,7 +12,7 @@ import { useIdentityVerification } from '@/hooks/useIdentityVerification';
 import { useState, type JSX } from "react";
 import api from "@/api/api";
 import { toast } from "sonner";
-import { totpErrorMessage } from "@/lib/authToasts";
+import { reauthErrorMessage } from "@/lib/reauth";
 import { beginSessionsDeleteReauth } from "@/lib/webauthn";
 import { useAppStore } from "@/store/general";
 
@@ -26,7 +26,7 @@ export default function DeleteSessionsDialog({
     onOpenChange,
 }: DeleteSessionsProps): JSX.Element {
     const account = useAppStore(s => s.account);
-    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification();
+    const { verification, onChange: onVerificationChange, passkeyResetKey, codeResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
     const [loading, setLoading] = useState(false);
 
     const handleConfirm = async () => {
@@ -38,8 +38,7 @@ export default function DeleteSessionsDialog({
             onOpenChange(false);
         } catch (e: unknown) {
             requestFailed(e);
-            const axiosErr = e as { response?: { data?: { error?: string } } };
-            toast.error(totpErrorMessage(axiosErr?.response?.data?.error, "Failed to log out sessions."));
+            toast.error(reauthErrorMessage(e, "Failed to log out sessions."));
         } finally {
             setLoading(false);
         }
@@ -63,6 +62,7 @@ export default function DeleteSessionsDialog({
                         beginPasskeyReauth={beginSessionsDeleteReauth}
                         onChange={onVerificationChange}
                         passkeyResetKey={passkeyResetKey}
+                        codeResetKey={codeResetKey}
                         onSubmit={handleConfirm}
                         codeTestId="delete-sessions-code"
                         autoFocus

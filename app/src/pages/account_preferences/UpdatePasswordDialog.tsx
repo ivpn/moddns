@@ -18,7 +18,7 @@ import VerifyIdentityFields from "@/components/dialogs/VerifyIdentityFields";
 import { useIdentityVerification } from '@/hooks/useIdentityVerification';
 import TwoFactorCodeInput from "@/components/TwoFactorCodeInput";
 import { beginPasswordSetReauth } from "@/lib/webauthn";
-import { totpErrorMessage } from "@/lib/authToasts";
+import { reauthErrorMessage } from "@/lib/reauth";
 
 export default function UpdatePasswordDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void; }): JSX.Element {
     const [oldPassword, setOldPassword] = useState("");
@@ -28,7 +28,7 @@ export default function UpdatePasswordDialog({ open, onOpenChange }: { open: boo
     const [closing, setClosing] = useState(false);
     const [otp, setOtp] = useState("");
     const [otpValid, setOtpValid] = useState(false);
-    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification();
+    const { verification, onChange: onVerificationChange, passkeyResetKey, codeResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
     const account = useAppStore(s => s.account);
     const setAccount = useAppStore(s => s.setAccount);
     const passwordAvailable = useMemo(() => {
@@ -41,6 +41,11 @@ export default function UpdatePasswordDialog({ open, onOpenChange }: { open: boo
     }, [account]);
     // An account without a password confirms it's the owner with a passkey instead of a 2FA code.
     const is2FAEnabled = passwordAvailable && account?.mfa?.totp?.enabled;
+
+    useEffect(() => {
+        setOtp("");
+        setOtpValid(false);
+    }, [codeResetKey]);
 
     useEffect(() => {
         if (!passwordAvailable) {
@@ -94,7 +99,7 @@ export default function UpdatePasswordDialog({ open, onOpenChange }: { open: boo
         } catch (e: unknown) {
             requestFailed(e);
             const axiosErr = e as { response?: { data?: { error?: string } } };
-            let errorMessage = totpErrorMessage(axiosErr.response?.data?.error, "Failed to update password.");
+            let errorMessage = reauthErrorMessage(e, "Failed to update password.");
             if (axiosErr.response?.data?.error === "password does not meet complexity requirements") {
                 errorMessage = "Password must be 12-64 characters, contain at least one uppercase letter, one lowercase letter, one number, and one special character.";
             }

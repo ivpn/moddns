@@ -102,6 +102,23 @@ describe('UpdatePasswordDialog', () => {
         });
     });
 
+    // specRef: api-endpoint-behaviour B3a, B15
+    it('clears a 2FA code the refused token used up instead of sending it again', async () => {
+        setAccountState({ account_id: 'abc', mfa: { totp: { enabled: true } } });
+        patchMock.mockRejectedValueOnce({ isAxiosError: true, response: { status: 400, data: { error: 'invalid reauth token' } } });
+        render(<UpdatePasswordDialog open={true} onOpenChange={() => { }} />);
+
+        fireEvent.change(screen.getByLabelText('Old password'), { target: { value: 'OldPassword123!' } });
+        fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'NewPassword123!' } });
+        fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'NewPassword123!' } });
+        fireEvent.change(screen.getByLabelText('2FA code'), { target: { value: '654321' } });
+        fireEvent.click(screen.getByText('Save change'));
+
+        await waitFor(() => expect(screen.getByLabelText('2FA code')).toHaveValue(''));
+        expect(screen.getByLabelText('Old password')).toHaveValue('OldPassword123!');
+        expect(reauthMock).toHaveBeenCalledTimes(1);
+    });
+
     describe('account without a password (passkey only)', () => {
         beforeEach(() => {
             beginPasswordSetReauthMock.mockClear();

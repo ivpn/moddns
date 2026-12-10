@@ -9,6 +9,8 @@ import api from '@/api/api';
 import type { ModelAccount, ResponsesPasskey } from '@/api/client/api';
 import { beginAccountDeletionReauth } from '@/lib/webauthn';
 import type React from 'react';
+import { toast } from 'sonner';
+import { REAUTH_TOO_MANY_ATTEMPTS_MESSAGE } from '@/lib/authToasts';
 
 vi.mock('sonner', () => ({
     toast: {
@@ -113,6 +115,32 @@ describe('DeleteAccountDialog', () => {
         });
         expect(options).toBeUndefined();
         expect(logout).toHaveBeenCalledWith('Account deleted.', 'info');
+    });
+
+    // specRef: api-endpoint-behaviour B5, B15
+    it('names the reauth lock when the password exchange is refused with 429', async () => {
+        const user = userEvent.setup();
+        useAppStore.setState({ account: { id: 'acct-1', auth_methods: ['password'], mfa: { totp: { enabled: false } } } as unknown as ModelAccount, passkeys: [] });
+        deletionCodeMock.mockResolvedValue({ data: { code: 'DELETE123' } });
+        reauthMock.mockRejectedValue(Object.assign(new Error('Request failed'), { isAxiosError: true, response: { status: 429, data: { error: 'reauth rate limited' } } }));
+        const { props } = renderDialog();
+
+        await screen.findByDisplayValue('DELETE123');
+        await user.type(screen.getByLabelText('Current password'), 'Password123!');
+        await user.clear(screen.getByPlaceholderText('Enter the deletion code'));
+        await user.type(screen.getByPlaceholderText('Enter the deletion code'), 'DELETE123');
+        await user.click(screen.getByText('Delete account'));
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith(REAUTH_TOO_MANY_ATTEMPTS_MESSAGE));
+        expect(deleteAccountMock).not.toHaveBeenCalled();
+        expect(props.onOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
+    it('a rate-limited deletion code request shows the generic rate-limit text', async () => {
+        useAppStore.setState({ account: { id: 'acct-1', auth_methods: ['password'], mfa: { totp: { enabled: false } } } as unknown as ModelAccount, passkeys: [] });
+        deletionCodeMock.mockRejectedValue(Object.assign(new Error('Request failed'), { isAxiosError: true, response: { status: 429, data: { error: 'reauth rate limited' } } }));
+        renderDialog();
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Too many requests, please try again later.'));
     });
 
     it('uses passkey reauthentication token for deletion flow', async () => {

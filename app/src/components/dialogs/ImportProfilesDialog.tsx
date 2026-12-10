@@ -19,6 +19,8 @@ import { useProfileImport } from '@/hooks/useProfileImport';
 import { beginProfileImportReauth } from '@/lib/webauthn';
 import { cn } from '@/lib/utils';
 import { importErrorMessage, isReauthError } from '@/lib/importExportErrors';
+import { identityRefusalMessage } from '@/lib/authToasts';
+import { ReauthCodeUsedError } from '@/lib/reauth';
 import API from '@/api/api';
 import type { ModelExportEnvelope } from '@/api/client/api';
 import { importedCollection } from '@/components/data-collection/model';
@@ -45,7 +47,7 @@ export default function ImportProfilesDialog({ open, onOpenChange }: ImportProfi
     const [fileError, setFileError] = useState<string | null>(null);
     const [importError, setImportError] = useState<string | null>(null);
 
-    const { verification, onChange: setVerification, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification();
+    const { verification, onChange: setVerification, passkeyResetKey, codeResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
     const onVerificationChange = useCallback((v: IdentityVerification | null) => {
         setVerification(v);
         setImportError(null);
@@ -164,9 +166,11 @@ export default function ImportProfilesDialog({ open, onOpenChange }: ImportProfi
             const status = axiosError.response?.status;
             const serverError = axiosError.response?.data?.error;
 
-            // Reauth failures (wrong password etc.) surface as a toast from the
-            // hook; only non-reauth errors also get an inline message in the dialog.
-            if (!(status === 400 && isReauthError(serverError))) {
+            // Identity check failures surface as a toast from the hook; only other
+            // errors also get an inline message in the dialog.
+            const identityFailure = err instanceof ReauthCodeUsedError || !!identityRefusalMessage(serverError)
+                || (status === 400 && isReauthError(serverError));
+            if (!identityFailure) {
                 setImportError(importErrorMessage(status, serverError));
             }
         }
@@ -231,6 +235,7 @@ export default function ImportProfilesDialog({ open, onOpenChange }: ImportProfi
                 beginPasskeyReauth={beginProfileImportReauth}
                 onChange={onVerificationChange}
                 passkeyResetKey={passkeyResetKey}
+                codeResetKey={codeResetKey}
                 onSubmit={() => void handleImport()}
                 codeTestId="import-code"
                 disabled={isImporting}

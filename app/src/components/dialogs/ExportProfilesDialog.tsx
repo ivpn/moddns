@@ -30,7 +30,7 @@ export default function ExportProfilesDialog({ open, onOpenChange }: ExportProfi
 
     const [scope, setScope] = useState<Scope>('all');
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
-    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification();
+    const { verification, onChange: onVerificationChange, passkeyResetKey, codeResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
 
     const { exportProfiles, isExporting } = useProfileExport();
 
@@ -164,6 +164,7 @@ export default function ExportProfilesDialog({ open, onOpenChange }: ExportProfi
                             beginPasskeyReauth={beginProfileExportReauth}
                             onChange={onVerificationChange}
                             passkeyResetKey={passkeyResetKey}
+                            codeResetKey={codeResetKey}
                             onSubmit={() => void handleSubmit()}
                             codeTestId="export-code"
                             disabled={isExporting}

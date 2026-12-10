@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { toast } from 'sonner';
 import API from '@/api/api';
+import { reauthErrorMessage } from '@/lib/reauth';
 import type { RequestsExportRequest, RequestsExportRequestScopeEnum } from '@/api/client/api';
 
 export type ExportScope = 'all' | 'selected';
@@ -64,7 +65,7 @@ export function useProfileExport(): {
         // Non-JSON blob — fall through to the generic message
       }
 
-      toast.error(serverMessage ?? 'Export failed. Please try again.');
+      toast.error(reauthErrorMessage(error, 'Export failed. Please try again.', serverMessage));
       throw error;
     } finally {
       setIsExporting(false);

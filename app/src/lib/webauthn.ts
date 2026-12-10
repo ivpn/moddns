@@ -13,11 +13,21 @@ import type {
 import api from "@/api/api";
 import type { ApiWebAuthnRegisterBeginRequest, ApiWebAuthnLoginBeginRequest, RequestsWebAuthnReauthBeginRequestPurposeEnum } from "@/api/client";
 import axios from "axios";
+import { identityRefusalMessage } from "@/lib/authToasts";
 
 /** Shared shape for WebAuthn errors with name, message, and optional Axios-like response */
 interface WebAuthnError extends Error {
   response?: { status?: number; data?: { error?: string; message?: string } };
 }
+
+const TOO_MANY_REQUESTS = "Too many requests. Please try again in a moment.";
+
+/** The message for a 429: the API's refused identity check in plain words, otherwise a generic one. */
+const tooManyRequestsMessage = (err: WebAuthnError): string =>
+  identityRefusalMessage(err.response?.data?.error) ?? TOO_MANY_REQUESTS;
+
+/** The API's error text, with a refused identity check in plain words. */
+const apiErrorMessage = (apiErr: string): string => identityRefusalMessage(apiErr) ?? apiErr;
 
 /**
  * Utility functions for WebAuthn passkey operations using SimpleWebAuthn
@@ -70,7 +80,7 @@ export async function registerPasskey(email: string, subid: string): Promise<voi
     // Handle 429 rate limiting errors
     if (axios.isAxiosError(err)) {
       if (err.response?.status === 429) {
-        throw new Error("Too many requests. Please try again in a moment.");
+        throw new Error(tooManyRequestsMessage(webauthnErr));
       }
     }
 
@@ -155,8 +165,7 @@ export async function authenticateWithPasskey(
           }
           throw new Error("Maximum number of active sessions reached. Please log out from other devices or wait for sessions to expire.");
         }
-        // General 429 error
-        throw new Error("Too many requests. Please try again in a moment.");
+        throw new Error(tooManyRequestsMessage(webauthnErr));
       }
     }
 
@@ -240,7 +249,7 @@ export async function addPasskeyToAccount(reauthToken: () => Promise<string>): P
     // Handle 429 rate limiting errors
     if (axios.isAxiosError(err)) {
       if (err.response?.status === 429) {
-        throw new Error("Too many requests. Please try again in a moment.");
+        throw new Error(tooManyRequestsMessage(webauthnErr));
       }
     }
 
@@ -251,7 +260,7 @@ export async function addPasskeyToAccount(reauthToken: () => Promise<string>): P
     } else if (webauthnErr.name === 'NotSupportedError') {
       throw new Error("Passkey addition is not supported on this device");
     } else if (webauthnErr.response?.data?.error) {
-      throw new Error(webauthnErr.response.data.error);
+      throw Object.assign(new Error(apiErrorMessage(webauthnErr.response.data.error)), { cause: err });
     } else if (webauthnErr.message) {
       throw err;
     } else {
@@ -304,7 +313,7 @@ async function beginReauthForPurpose(purpose: RequestsWebAuthnReauthBeginRequest
       throw new Error('Passkey verification was cancelled or timed out.');
     }
     if (webauthnErr.response?.data?.error) {
-      throw new Error(webauthnErr.response.data.error);
+      throw new Error(apiErrorMessage(webauthnErr.response.data.error));
     }
     throw new Error(webauthnErr.message || 'Passkey reauthentication failed.');
   }

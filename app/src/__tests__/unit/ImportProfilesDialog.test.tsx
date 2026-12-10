@@ -4,6 +4,10 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ImportProfilesDialog from '@/components/dialogs/ImportProfilesDialog';
 import { useAppStore } from '@/store/general';
+import api from '@/api/api';
+import { toast } from 'sonner';
+import type { ModelAccount } from '@/api/client/api';
+import { CODE_USED_MESSAGE, REAUTH_TOO_MANY_ATTEMPTS_MESSAGE } from '@/lib/authToasts';
 
 vi.mock('sonner', () => ({
     toast: { success: vi.fn(), error: vi.fn() },
@@ -12,8 +16,8 @@ vi.mock('sonner', () => ({
 vi.mock('@/api/api', () => ({
     default: {
         Client: {
-            profilesApi: { apiV1ProfilesGet: vi.fn() },
-            accountsApi: {},
+            profilesApi: { apiV1ProfilesGet: vi.fn(), apiV1ProfilesImportPost: vi.fn() },
+            accountsApi: { apiV1AccountsReauthPost: vi.fn() },
         },
     },
 }));
@@ -83,5 +87,47 @@ describe('ImportProfilesDialog data collection notice', () => {
         // tableRef: account-export-import-behaviour #I26
         await openConfirmStep({ ...envelope, profiles: [envelope.profiles[1]] });
         expect(screen.queryByTestId(NOTICE)).not.toBeInTheDocument();
+    });
+});
+
+const refusal = (status: number, error: string) =>
+    Object.assign(new Error('Request failed'), { isAxiosError: true, response: { status, data: { error } } });
+
+// specRef: api-endpoint-behaviour B15
+describe('ImportProfilesDialog refused identity checks', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        useAppStore.setState({ account: { auth_methods: ['password'], mfa: { totp: { enabled: true } } } as unknown as ModelAccount, passkeys: [], profiles: [] });
+    });
+
+    async function submit(user: ReturnType<typeof userEvent.setup>, code: string) {
+        const password = screen.getByLabelText('Current password');
+        await user.clear(password);
+        await user.type(password, 'pw');
+        await user.type(screen.getByLabelText('2FA code'), code);
+        await user.click(screen.getByTestId('import-submit-btn'));
+    }
+
+    it('names the reauth lock in a toast only, not again in the dialog', async () => {
+        vi.mocked(api.Client.accountsApi.apiV1AccountsReauthPost).mockRejectedValue(refusal(429, 'reauth rate limited'));
+        const user = await openConfirmStep();
+        await submit(user, '123456');
+
+        await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith(REAUTH_TOO_MANY_ATTEMPTS_MESSAGE));
+        expect(screen.queryByTestId('reauth-error')).not.toBeInTheDocument();
+    });
+
+    it('asks for a new code when the used one is typed again', async () => {
+        vi.mocked(api.Client.accountsApi.apiV1AccountsReauthPost).mockResolvedValue(
+            { data: { reauth_token: 't', expires_at: new Date(Date.now() + 300_000).toISOString() } } as never);
+        vi.mocked(api.Client.profilesApi.apiV1ProfilesImportPost).mockRejectedValue(refusal(500, 'internal error'));
+        const user = await openConfirmStep();
+        await submit(user, '123456');
+        await vi.waitFor(() => expect(screen.getByLabelText('2FA code')).toHaveValue(''));
+
+        await submit(user, '123456');
+        await vi.waitFor(() => expect(toast.error).toHaveBeenLastCalledWith(CODE_USED_MESSAGE));
+        expect(screen.queryByTestId('reauth-error')).not.toBeInTheDocument();
+        expect(api.Client.accountsApi.apiV1AccountsReauthPost).toHaveBeenCalledTimes(1);
     });
 });

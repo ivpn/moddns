@@ -34,6 +34,8 @@ interface VerifyIdentityFieldsProps {
     /** Changing it drops a passkey verification whose token a failed request has used up
      *  (see useIdentityVerification); the password and the 2FA code are kept. */
     passkeyResetKey?: number;
+    /** Changing it clears the 2FA code, which the server accepts once (see useIdentityVerification). */
+    codeResetKey?: number;
     /** Test id of the 2FA code field. */
     codeTestId?: string;
     disabled?: boolean;
@@ -57,6 +59,7 @@ export default function VerifyIdentityFields({
     requireCode = false,
     onSubmit,
     passkeyResetKey = 0,
+    codeResetKey = 0,
     codeTestId = 'verify-identity-code',
     autoFocus = false,
     disabled = false,
@@ -88,6 +91,11 @@ export default function VerifyIdentityFields({
         setReauthToken(null);
         setReauthStatus('idle');
     }, [passkeyResetKey]);
+
+    useEffect(() => {
+        setOtp('');
+        setOtpValid(false);
+    }, [codeResetKey]);
 
     useEffect(() => {
         if (method === 'passkey') {

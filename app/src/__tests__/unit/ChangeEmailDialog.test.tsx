@@ -125,6 +125,27 @@ describe('ChangeEmailDialog', () => {
         expect(api.Client.accountsApi.apiV1AccountsReauthPost).toHaveBeenCalledTimes(2);
     });
 
+    // specRef: api-endpoint-behaviour B3, B15
+    it('returns to the details step when a failure clears the used 2FA code', async () => {
+        useAppStore.getState().setAccount({ email: 'old@example.com', email_verified: true, mfa: { totp: { enabled: true } } } as ModelAccount);
+        vi.mocked(api.Client.accountsApi.apiV1AccountsPatch).mockRejectedValueOnce(Object.assign(new Error('Request failed'), {
+            isAxiosError: true, response: { status: 400, data: { error: 'invalid reauth token' } },
+        }));
+        render(<ChangeEmailDialog open account={getAccount()} onOpenChange={() => { }} onChanged={() => { }} />);
+        fireEvent.change(screen.getByPlaceholderText('new@example.com'), { target: { value: 'new@example.com' } });
+        fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'password123' } });
+        fireEvent.change(screen.getByLabelText('2FA code'), { target: { value: '123456' } });
+        await waitFor(() => expect(screen.getByText('Continue')).toBeEnabled());
+        fireEvent.click(screen.getByText('Continue'));
+        fireEvent.change(screen.getByTestId('input-confirm-email'), { target: { value: 'new@example.com' } });
+        fireEvent.click(screen.getByText('Update email'));
+
+        await waitFor(() => expect(screen.queryByTestId('input-confirm-email')).not.toBeInTheDocument());
+        expect(screen.getByLabelText('2FA code')).toHaveValue('');
+        expect(screen.getByPlaceholderText('new@example.com')).toHaveValue('new@example.com');
+        expect(screen.getByLabelText('Current password')).toHaveValue('password123');
+    });
+
     it('blocks submit and shows an error while the confirm entry mismatches', () => {
         render(<ChangeEmailDialog open account={getAccount()} onOpenChange={() => { }} onChanged={() => { }} />);
         fillDetailsAndContinue();

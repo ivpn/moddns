@@ -16,7 +16,6 @@ import { useAppStore } from "@/store/general";
 interface AddPasskeyDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    /** Resolves to whether the passkey was added. */
     /** Adds the passkey with a token from `reauthToken`; throws when it was not added. */
     onConfirm: (reauthToken: () => Promise<string>) => Promise<void>;
     loading?: boolean;
@@ -24,7 +23,7 @@ interface AddPasskeyDialogProps {
 
 export default function AddPasskeyDialog({ open, onOpenChange, onConfirm, loading = false }: AddPasskeyDialogProps): JSX.Element {
     const account = useAppStore(s => s.account);
-    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification();
+    const { verification, onChange: onVerificationChange, passkeyResetKey, codeResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
 
     const confirm = async () => {
         if (!verification) return;
@@ -54,6 +53,7 @@ export default function AddPasskeyDialog({ open, onOpenChange, onConfirm, loadin
                         beginPasskeyReauth={beginPasskeyAddReauth}
                         onChange={onVerificationChange}
                         passkeyResetKey={passkeyResetKey}
+                        codeResetKey={codeResetKey}
                         disabled={loading}
                     />
                 </div>

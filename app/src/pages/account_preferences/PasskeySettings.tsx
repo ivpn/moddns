@@ -10,6 +10,7 @@ import { addPasskeyToAccount, deletePasskey, isWebAuthnSupported } from "@/lib/w
 import DeletePasskeyDialog from "./DeletePasskeyDialog";
 import AddPasskeyDialog from "./AddPasskeyDialog";
 import { useAppStore } from "@/store/general";
+import { reauthErrorMessage } from "@/lib/reauth";
 import type { ResponsesPasskey } from "@/api/client/api";
 import LoadErrorNotice from "@/components/errors/LoadErrorNotice";
 import { readWithRetry } from "@/lib/apiRetry";
@@ -90,24 +91,23 @@ export default function PasskeySettings() {
         setDeleteDialogOpen(true);
     };
 
-    const confirmDeletePasskey = async (reauthToken: () => Promise<string>) => {
+    /** Throws when the passkey was not deleted, after telling the user why. */
+    const confirmDeletePasskey = async (reauthToken: () => Promise<string>): Promise<void> => {
         if (!passkeyToDelete) return;
 
         try {
             setDeletingId(passkeyToDelete.id);
             await deletePasskey(passkeyToDelete.id, await reauthToken());
+            setDeleteDialogOpen(false);
             toast.success("Passkey deleted successfully");
 
             // Reload passkeys list
             await loadPasskeys();
         } catch (err) {
-            const e = err as { response?: { data?: { error?: string } } };
-            console.error('Failed to delete passkey:', e);
-            toast.error(e.response?.data?.error || "Failed to delete passkey");
+            toast.error(reauthErrorMessage(err, "Failed to delete passkey"));
+            throw err;
         } finally {
             setDeletingId(null);
-            setDeleteDialogOpen(false);
-            setPasskeyToDelete(null);
         }
     };
 

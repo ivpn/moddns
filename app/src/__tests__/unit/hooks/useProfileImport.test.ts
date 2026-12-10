@@ -19,6 +19,8 @@ vi.mock('sonner', () => ({
 
 import API from '@/api/api';
 import { toast } from 'sonner';
+import { CODE_USED_MESSAGE, REAUTH_TOO_MANY_ATTEMPTS_MESSAGE } from '@/lib/authToasts';
+import { ReauthCodeUsedError } from '@/lib/reauth';
 
 const mockPost = vi.mocked(API.Client.profilesApi.apiV1ProfilesImportPost);
 const payload = { schemaVersion: 1, kind: 'moddns-export', profiles: [] } as unknown as ModelExportEnvelope;
@@ -47,5 +49,25 @@ describe('useProfileImport - reauth token', () => {
         });
         expect(mockPost).not.toHaveBeenCalled();
         expect(vi.mocked(toast.error)).toHaveBeenCalledWith('invalid current password');
+    });
+
+    // specRef: api-endpoint-behaviour B15
+    it('names the reauth lock when the password exchange is refused with 429', async () => {
+        const locked = Object.assign(new Error('Request failed'), { response: { status: 429, data: { error: 'reauth rate limited' } } });
+        const { result } = renderHook(() => useProfileImport());
+        await act(async () => {
+            await expect(result.current.importProfiles({ payload, reauthToken: () => Promise.reject(locked) })).rejects.toBe(locked);
+        });
+        expect(vi.mocked(toast.error)).toHaveBeenCalledWith(REAUTH_TOO_MANY_ATTEMPTS_MESSAGE);
+    });
+
+    // specRef: api-endpoint-behaviour B15
+    it('asks for a new code when the used one would be sent again', async () => {
+        const used = new ReauthCodeUsedError();
+        const { result } = renderHook(() => useProfileImport());
+        await act(async () => {
+            await expect(result.current.importProfiles({ payload, reauthToken: () => Promise.reject(used) })).rejects.toBe(used);
+        });
+        expect(vi.mocked(toast.error)).toHaveBeenCalledWith(CODE_USED_MESSAGE);
     });
 });

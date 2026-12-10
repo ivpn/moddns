@@ -17,7 +17,8 @@ import { useAppStore } from '@/store/general';
 import VerifyIdentityFields from '@/components/dialogs/VerifyIdentityFields';
 import { useIdentityVerification } from '@/hooks/useIdentityVerification';
 import { beginAccountDeletionReauth } from '@/lib/webauthn';
-import { totpErrorMessage } from '@/lib/authToasts';
+import { identityRefusalMessage } from '@/lib/authToasts';
+import { reauthErrorMessage } from '@/lib/reauth';
 import type { RequestsAccountDeletionRequest } from '@/api/client/api';
 
 interface DeleteAccountProps {
@@ -32,7 +33,7 @@ export default function DeleteAccountDialog({
     loading = false,
 }: DeleteAccountProps): JSX.Element {
     const account = useAppStore(s => s.account);
-    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification();
+    const { verification, onChange: onVerificationChange, passkeyResetKey, codeResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
     const [deletionCode, setDeletionCode] = useState<string>('');
     const [userCode, setUserCode] = useState<string>('');
     const [isGenerating, setIsGenerating] = useState(false);
@@ -104,12 +105,12 @@ export default function DeleteAccountDialog({
         } catch (err) {
             requestFailed(err);
             const error = err as { response?: { status?: number; data?: { error?: string } } };
-            if (error.response?.status === 429) {
+            if (error.response?.status === 429 && !identityRefusalMessage(error.response.data?.error)) {
                 toast.error('Too many requests, please try again later.');
             } else if (error.response?.status === 400 && error.response?.data?.error === 'invalid deletion code') {
                 toast.error('Failed to delete account - invalid or expired deletion code.');
             } else {
-                toast.error(totpErrorMessage(error.response?.data?.error, 'Unknown error, please try again later.'));
+                toast.error(reauthErrorMessage(err, 'Unknown error, please try again later.'));
             }
         } finally {
             setIsDeleting(false);
@@ -162,6 +163,7 @@ export default function DeleteAccountDialog({
                         beginPasskeyReauth={beginAccountDeletionReauth}
                         onChange={onVerificationChange}
                         passkeyResetKey={passkeyResetKey}
+                        codeResetKey={codeResetKey}
                         codeTestId="delete-account-code"
                         autoFocus
                         disabled={isDeleting}
