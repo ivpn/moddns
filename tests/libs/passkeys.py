@@ -183,17 +183,21 @@ def login_begin(email: str) -> Response:
         return call(a.api_v1_webauthn_login_begin_post_without_preload_content, body={"email": email})
 
 
-def login_finish(temp: Optional[str], assertion: dict) -> Response:
+def login_finish(temp: Optional[str], assertion: dict, *, remove_sessions: bool = False) -> Response:
     with auth_api(cookie_header(**{TEMP_COOKIE: temp})) as a:
+        if remove_sessions:
+            a.api_client.default_headers["x-sessions-remove"] = "true"
         return call(a.api_v1_webauthn_login_finish_post_without_preload_content, body=assertion)
 
 
-def login(user: PasskeyUser, credential_id: Optional[bytes] = None, *, sign_count: Optional[int] = None) -> Response:
-    """Sign in with a passkey; on success the session is kept on ``user``."""
+def login(user: PasskeyUser, credential_id: Optional[bytes] = None, *, sign_count: Optional[int] = None,
+          remove_sessions: bool = False) -> Response:
+    """Sign in with a passkey; on success the session is kept on ``user``. ``remove_sessions``
+    signs out every other session of the account (``x-sessions-remove``)."""
     begin = login_begin(user.email)
     assert begin.status == 200, f"login/begin: {begin.status} {begin.body}"
     assertion = user.authenticator.get(begin.body, credential_id or user.credential_id, sign_count=sign_count)
-    finish = login_finish(begin.cookie(TEMP_COOKIE), assertion)
+    finish = login_finish(begin.cookie(TEMP_COOKIE), assertion, remove_sessions=remove_sessions)
     if finish.status == 201:
         user.session = finish.cookie(AUTH_COOKIE)
     return finish
