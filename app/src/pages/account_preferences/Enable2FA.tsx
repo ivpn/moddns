@@ -15,6 +15,7 @@ import { useAppStore } from "@/store/general";
 import BackupCodesView from "@/components/dialogs/BackupCodesView";
 import TwoFactorCodeInput from "@/components/TwoFactorCodeInput";
 import { totpErrorMessage } from "@/lib/authToasts";
+import { reauthErrorMessage } from "@/lib/reauth";
 import VerifyIdentityFields from "@/components/dialogs/VerifyIdentityFields";
 import { useIdentityVerification } from '@/hooks/useIdentityVerification';
 import { beginTotpEnableReauth } from "@/lib/webauthn";
@@ -41,7 +42,7 @@ export default function TwoFactorAuthDialog({ open, onOpenChange, onEnabled }: T
     const [backupCodesConfirmed, setBackupCodesConfirmed] = useState(false);
     const account = useAppStore(s => s.account);
     const setAccount = useAppStore(s => s.setAccount);
-    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed } = useIdentityVerification();
+    const { verification, onChange: onVerificationChange, passkeyResetKey, codeResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
 
     useEffect(() => {
         if (open) {
@@ -66,15 +67,13 @@ export default function TwoFactorAuthDialog({ open, onOpenChange, onEnabled }: T
         setLoading(true);
         try {
             const res = await api.Client.accountsApi.apiV1AccountsMfaTotpEnablePost({
-                current_password: verification.currentPassword,
-                reauth_token: verification.reauthToken,
+                reauth_token: await reauthToken('totp_enable'),
             });
             setSecret(res.data.secret || "");
             setUri(res.data.uri || "");
         } catch (e: unknown) {
-            requestFailed();
-            const axiosErr = e as { response?: { data?: { error?: string } } };
-            toast.error(axiosErr?.response?.data?.error || "Failed to fetch 2FA setup data.");
+            requestFailed(e);
+            toast.error(reauthErrorMessage(e, "Failed to fetch 2FA setup data."));
         } finally {
             setLoading(false);
         }
@@ -183,6 +182,7 @@ export default function TwoFactorAuthDialog({ open, onOpenChange, onEnabled }: T
                                     beginPasskeyReauth={beginTotpEnableReauth}
                                     onChange={onVerificationChange}
                                     passkeyResetKey={passkeyResetKey}
+                                    codeResetKey={codeResetKey}
                                     autoFocus
                                     disabled={loading}
                                 />

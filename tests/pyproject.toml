@@ -2,18 +2,19 @@
 # run from tests/ (e.g. `make test_ci` → `pytest -s dns_tests/`).
 
 [tool.pytest.ini_options]
-# pytest-asyncio: strict was previously only the library default; pin it so
-# async tests must carry @pytest.mark.asyncio explicitly.
+# Async tests must carry @pytest.mark.asyncio explicitly.
 asyncio_mode = "strict"
+# Run async fixtures in a function-scoped event loop, the planned pytest-asyncio default; it warns when unset.
+asyncio_default_fixture_loop_scope = "function"
 # The redis_failover tests stop/start Redis containers and take minutes of
-# fixed waits — run them deliberately with `pytest -m redis_failover`.
+# fixed waits - run them deliberately with `pytest -m redis_failover`.
 addopts = '-m "not redis_failover"'
 markers = [
     "integration: end-to-end flows requiring the full docker stack",
     "redis_failover: destructive tests that stop/start the Redis replica container (excluded by default)",
 ]
-# A typo'd marker name should fail loudly instead of silently never deselecting.
 filterwarnings = [
+    # A typo'd marker name should fail loudly instead of silently never deselecting.
     "error::pytest.PytestUnknownMarkWarning",
 ]
 

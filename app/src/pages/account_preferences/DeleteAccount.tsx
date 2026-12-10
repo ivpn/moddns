@@ -16,8 +16,9 @@ import { AuthContext } from '@/App';
 import { useAppStore } from '@/store/general';
 import VerifyIdentityFields from '@/components/dialogs/VerifyIdentityFields';
 import { useIdentityVerification } from '@/hooks/useIdentityVerification';
-import { beginAccountDeletionReauth, verificationBody } from '@/lib/webauthn';
-import { totpErrorMessage } from '@/lib/authToasts';
+import { beginAccountDeletionReauth } from '@/lib/webauthn';
+import { identityRefusalMessage } from '@/lib/authToasts';
+import { reauthErrorMessage } from '@/lib/reauth';
 import type { RequestsAccountDeletionRequest } from '@/api/client/api';
 
 interface DeleteAccountProps {
@@ -32,7 +33,7 @@ export default function DeleteAccountDialog({
     loading = false,
 }: DeleteAccountProps): JSX.Element {
     const account = useAppStore(s => s.account);
-    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed } = useIdentityVerification();
+    const { verification, onChange: onVerificationChange, passkeyResetKey, codeResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
     const [deletionCode, setDeletionCode] = useState<string>('');
     const [userCode, setUserCode] = useState<string>('');
     const [isGenerating, setIsGenerating] = useState(false);
@@ -92,25 +93,24 @@ export default function DeleteAccountDialog({
 
         if (!verification) return;
 
-        const payload: RequestsAccountDeletionRequest = {
-            deletion_code: userCode.trim(),
-            ...verificationBody(verification),
-        };
-
         setIsDeleting(true);
         try {
+            const payload: RequestsAccountDeletionRequest = {
+                deletion_code: userCode.trim(),
+                reauth_token: await reauthToken('account_deletion'),
+            };
             await API.Client.accountsApi.apiV1AccountsCurrentDelete(payload);
             onOpenChange(false);
             auth?.logout('Account deleted.', 'info');
         } catch (err) {
-            requestFailed();
+            requestFailed(err);
             const error = err as { response?: { status?: number; data?: { error?: string } } };
-            if (error.response?.status === 429) {
+            if (error.response?.status === 429 && !identityRefusalMessage(error.response.data?.error)) {
                 toast.error('Too many requests, please try again later.');
             } else if (error.response?.status === 400 && error.response?.data?.error === 'invalid deletion code') {
                 toast.error('Failed to delete account - invalid or expired deletion code.');
             } else {
-                toast.error(totpErrorMessage(error.response?.data?.error, 'Unknown error, please try again later.'));
+                toast.error(reauthErrorMessage(err, 'Unknown error, please try again later.'));
             }
         } finally {
             setIsDeleting(false);
@@ -163,6 +163,7 @@ export default function DeleteAccountDialog({
                         beginPasskeyReauth={beginAccountDeletionReauth}
                         onChange={onVerificationChange}
                         passkeyResetKey={passkeyResetKey}
+                        codeResetKey={codeResetKey}
                         codeTestId="delete-account-code"
                         autoFocus
                         disabled={isDeleting}

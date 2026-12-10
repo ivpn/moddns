@@ -4,7 +4,7 @@
  * The export API request uses responseType:'blob', so axios delivers error
  * bodies as Blobs. We verify the hook parses them correctly and:
  *   - parses the Blob body and surfaces the server message via a toast
- *     (including wrong-password 400 and 401 reauth failures)
+ *     (including a refused reauth token and 401 failures)
  *   - falls back to a generic message when the Blob is not JSON
  *
  * jsdom does not implement Blob.text() — polyfill it before importing the hook.
@@ -23,6 +23,8 @@ if (!Blob.prototype.text) {
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useProfileExport } from '@/hooks/useProfileExport';
+import { CODE_USED_MESSAGE, REAUTH_AGAIN_MESSAGE, REAUTH_TOO_MANY_ATTEMPTS_MESSAGE } from '@/lib/authToasts';
+import { ReauthCodeUsedError } from '@/lib/reauth';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -75,7 +77,7 @@ function makeAxiosError(status: number, body: object | string) {
 
 const baseInput = {
     scope: 'all' as const,
-    currentPassword: 'secret',
+    reauthToken: () => Promise.resolve('reauth-token'),
 };
 
 // ---------------------------------------------------------------------------
@@ -87,9 +89,10 @@ describe('useProfileExport — blob error parsing', () => {
         vi.clearAllMocks();
     });
 
-    it('parses JSON blob on a wrong-password 400 and toasts the server message', async () => {
+    // specRef: api-endpoint-behaviour B15
+    it('parses JSON blob on a refused reauth token and asks to confirm again', async () => {
         mockPost.mockRejectedValueOnce(
-            makeAxiosError(400, { error: 'invalid current password' })
+            makeAxiosError(400, { error: 'invalid reauth token' })
         );
 
         const { result } = renderHook(() => useProfileExport());
@@ -104,7 +107,7 @@ describe('useProfileExport — blob error parsing', () => {
         });
 
         expect(caught).not.toBeNull();
-        expect(mockToastError).toHaveBeenCalledWith('invalid current password');
+        expect(mockToastError).toHaveBeenCalledWith(REAUTH_AGAIN_MESSAGE);
     });
 
     it('toasts the parsed server message on a 401 reauth failure', async () => {
@@ -167,9 +170,9 @@ describe('useProfileExport — blob error parsing', () => {
     });
 });
 
-// The 2FA code goes in the request body with the password, never in a header,
-// and is left out with a passkey reauth token. specRef: api-endpoint-behaviour E6
-describe('useProfileExport - 2FA code', () => {
+// The request carries only the reauth token; the password and the 2FA code are
+// exchanged for it first. specRef: api-endpoint-behaviour E6
+describe('useProfileExport - reauth token', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mockPost.mockResolvedValue({ data: new Blob(['{}']), headers: {} } as never);
@@ -177,21 +180,43 @@ describe('useProfileExport - 2FA code', () => {
         vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     });
 
-    it('sends the code in the body with the password', async () => {
+    it('sends the reauth token in the body', async () => {
         const { result } = renderHook(() => useProfileExport());
         await act(async () => {
-            await result.current.exportProfiles({ ...baseInput, otp: '123456' });
+            await result.current.exportProfiles(baseInput);
         });
         const [body, options] = mockPost.mock.calls[0];
-        expect(body).toEqual({ scope: 'all', current_password: 'secret', otp: '123456' });
+        expect(body).toEqual({ scope: 'all', reauth_token: 'reauth-token' });
         expect(options).toEqual({ responseType: 'blob' });
     });
 
-    it('leaves the code out with a passkey reauth token', async () => {
+    it('toasts a refused password and sends no export request', async () => {
+        const refused = Object.assign(new Error('Request failed'), { response: { status: 400, data: { error: 'invalid current password' } } });
         const { result } = renderHook(() => useProfileExport());
         await act(async () => {
-            await result.current.exportProfiles({ scope: 'all', reauthToken: 'reauth-token', otp: '123456' });
+            await expect(result.current.exportProfiles({ scope: 'all', reauthToken: () => Promise.reject(refused) })).rejects.toBe(refused);
         });
-        expect(mockPost.mock.calls[0][0]).toEqual({ scope: 'all', reauth_token: 'reauth-token' });
+        expect(mockPost).not.toHaveBeenCalled();
+        expect(mockToastError).toHaveBeenCalledWith('invalid current password');
+    });
+
+    // specRef: api-endpoint-behaviour B15
+    it('names the reauth lock when the password exchange is refused with 429', async () => {
+        const locked = Object.assign(new Error('Request failed'), { response: { status: 429, data: { error: 'reauth rate limited' } } });
+        const { result } = renderHook(() => useProfileExport());
+        await act(async () => {
+            await expect(result.current.exportProfiles({ scope: 'all', reauthToken: () => Promise.reject(locked) })).rejects.toBe(locked);
+        });
+        expect(mockToastError).toHaveBeenCalledWith(REAUTH_TOO_MANY_ATTEMPTS_MESSAGE);
+    });
+
+    // specRef: api-endpoint-behaviour B15
+    it('asks for a new code when the used one would be sent again', async () => {
+        const used = new ReauthCodeUsedError();
+        const { result } = renderHook(() => useProfileExport());
+        await act(async () => {
+            await expect(result.current.exportProfiles({ scope: 'all', reauthToken: () => Promise.reject(used) })).rejects.toBe(used);
+        });
+        expect(mockToastError).toHaveBeenCalledWith(CODE_USED_MESSAGE);
     });
 });

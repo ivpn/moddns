@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { importErrorMessage, isReauthError } from '@/lib/importExportErrors';
+import { REAUTH_AGAIN_MESSAGE, REAUTH_TOO_MANY_ATTEMPTS_MESSAGE, TOTP_TOO_MANY_ATTEMPTS_MESSAGE } from '@/lib/authToasts';
 
 describe('importErrorMessage', () => {
     it('returns file-too-large message for 413', () => {
@@ -12,6 +13,19 @@ describe('importErrorMessage', () => {
 
     it('returns rate-limit message for 429', () => {
         expect(importErrorMessage(429)).toBe('Too many attempts. Please wait a little and try again.');
+    });
+
+    // specRef: api-endpoint-behaviour B15
+    it('names the reauth lock rather than the generic rate limit', () => {
+        expect(importErrorMessage(429, 'reauth rate limited')).toBe(REAUTH_TOO_MANY_ATTEMPTS_MESSAGE);
+        expect(importErrorMessage(429, 'too many failed 2FA attempts, try again later')).toBe(TOTP_TOO_MANY_ATTEMPTS_MESSAGE);
+        expect(importErrorMessage(429, 'rate limit exceeded')).toBe('Too many attempts. Please wait a little and try again.');
+    });
+
+    // specRef: api-endpoint-behaviour B15
+    it('asks to confirm again for a lapsed reauth token', () => {
+        expect(importErrorMessage(400, 'invalid reauth token')).toBe(REAUTH_AGAIN_MESSAGE);
+        expect(importErrorMessage(400, 'reauth token expired')).toBe(REAUTH_AGAIN_MESSAGE);
     });
 
     it('returns timeout message for 504', () => {

@@ -6,8 +6,12 @@
  * arrives as a Blob and must be read before calling here — see useProfileExport.
  */
 
+import { identityRefusalMessage } from '@/lib/authToasts';
+
 /** Human-readable message for an import (or export) failure. */
 export function importErrorMessage(status?: number, serverError?: string): string {
+    const refusal = identityRefusalMessage(serverError);
+    if (refusal) return refusal;
     switch (status) {
         case 413:
             return 'That file is too large to import.';
