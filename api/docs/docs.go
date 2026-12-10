@@ -5927,6 +5927,9 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                },
+                "warning": {
+                    "type": "string"
                 }
             }
         },

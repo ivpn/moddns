@@ -6,7 +6,7 @@ pure single-phase tests.
 
 Test domains (controlled via testhosts.txt -> sdns hostsfile):
   - svctest-google.com -> 8.8.8.8  (Google AS15169, in services catalog)
-  - test.com           -> 104.18.74.230  (Cloudflare AS13335, NOT in catalog)
+  - test.com           -> 104.18.74.230  (Cloudflare AS13335; blocked only when the cloudflare service is on)
 
 Requirements:
   - Services catalog mounted at /opt/services/catalog.yml
@@ -27,6 +27,9 @@ from libs.profile_helpers import (
     SVC_APPLE_ID,
     SVC_MICROSOFT_DOMAIN,
     SVC_MICROSOFT_ID,
+    SVC_CLOUDFLARE_ID,
+    SVC_CLOUDFLARE_ASN_DOMAIN,
+    SVC_CLOUDFLARE_DOMAINS,
     REAL_GOOGLE_DOMAIN,
     REAL_HTTPS_HINTS_DOMAIN,
 )
@@ -147,6 +150,56 @@ class TestServicesBlocking:
 
         resp = await user.wait_for(profile_id, SVC_GOOGLE_DOMAIN, A, is_resolved)
         assert_not_blocked(resp, SVC_GOOGLE_DOMAIN)
+
+
+# ===================================================================
+# Cloudflare: domains + ASN, with a catalog warning
+# ===================================================================
+class TestCloudflareService:
+    """The cloudflare service blocks its catalog domains before resolution and
+    every answer in Cloudflare's ASNs after it."""
+
+    def test_catalog_carries_warning(self, user):
+        """GET /api/v1/services returns the cloudflare warning; services
+        without one omit it. specRef: H4 (api-endpoint-behaviour.md)."""
+        with user.services_api() as s:
+            catalog = s.api_v1_services_get()
+        by_id = {svc.id: svc for svc in catalog.services}
+        assert SVC_CLOUDFLARE_ID in by_id
+        assert by_id[SVC_CLOUDFLARE_ID].warning
+        assert 13335 in by_id[SVC_CLOUDFLARE_ID].asns
+        assert not by_id[SVC_GOOGLE_ID].warning
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("domain", SVC_CLOUDFLARE_DOMAINS)
+    async def test_cloudflare_blocks_catalog_domains(self, user, domain):
+        """Catalog domains and their subdomains (including the workers.dev and
+        pages.dev hosting platforms) are blocked in the domain phase.
+        tableRef: #2 (services block, no allow to interfere)."""
+        profile_id = user.new_profile("svc_cf_domain")
+        user.block_services(profile_id, [SVC_CLOUDFLARE_ID])
+
+        resp = await user.wait_for(profile_id, domain, A, is_blocked)
+        assert_blocked(resp, domain)
+
+    @pytest.mark.asyncio
+    async def test_cloudflare_blocks_by_asn_and_unblock_restores(self, user):
+        """A name outside the domain list that resolves into AS13335 is
+        blocked in the IP phase; disabling the service restores it.
+        tableRef: #2."""
+        with user.profiles_api() as p:
+            if not await services_available(user.dns, p, user.cookie):
+                pytest.skip("Services/ASN blocking not available (GeoIP DB missing?)")
+
+        profile_id = user.new_profile("svc_cf_asn")
+        user.block_services(profile_id, [SVC_CLOUDFLARE_ID])
+
+        resp = await user.wait_for(profile_id, SVC_CLOUDFLARE_ASN_DOMAIN, A, is_blocked)
+        assert_blocked(resp, SVC_CLOUDFLARE_ASN_DOMAIN)
+
+        user.unblock_services(profile_id, [SVC_CLOUDFLARE_ID])
+        resp = await user.wait_for(profile_id, SVC_CLOUDFLARE_ASN_DOMAIN, A, is_resolved)
+        assert_not_blocked(resp, SVC_CLOUDFLARE_ASN_DOMAIN)
 
 
 # ===================================================================
