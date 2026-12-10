@@ -165,12 +165,10 @@ func HandleError(c *fiber.Ctx, err error, errMsg string, details ...string) erro
 		return c.Status(429).JSON(resp)
 	}
 
-	// Unified reauth-credential failures map to 400. Checked BEFORE the
-	// *ServiceAccountError type switch because the reauth sentinels (plus the
-	// aliased ErrInvalidCurrentPassword) are plain errors.New(...) values and
-	// would otherwise fall through to the default 500. Order also matters
-	// against the lower switch: ErrInvalidCurrentPassword is aliased to
-	// reauth.ErrInvalidPassword, so this single check covers both names.
+	// Unified reauth-credential failures map to 400. The reauth sentinels are
+	// plain errors.New(...) values in no status table, so without this check
+	// they would fall through to the default 500. ErrInvalidCurrentPassword is
+	// aliased to reauth.ErrInvalidPassword, so this single check covers both names.
 	//
 	// Rationale for 400 (not 401): the caller's session is valid — what failed
 	// is a piece of the request body (wrong password, wrong reauth_token, or a
@@ -195,8 +193,9 @@ func HandleError(c *fiber.Ctx, err error, errMsg string, details ...string) erro
 		}
 	}
 
-	if e, ok := err.(mongo.WriteException); ok {
-		for _, we := range e.WriteErrors {
+	var writeErr mongo.WriteException
+	if errors.As(err, &writeErr) {
+		for _, we := range writeErr.WriteErrors {
 			if we.Code == 11000 {
 				msg := we.Message
 				switch {
@@ -215,56 +214,82 @@ func HandleError(c *fiber.Ctx, err error, errMsg string, details ...string) erro
 		}
 	}
 
-	switch e := err.(type) {
-	case *account.TOTPError:
-		log.Printf("2FA Error: %s, Code: %s", e.Message, e.Code)
-		resp.Error = err.Error()
+	var totpErr *account.TOTPError
+	if errors.As(err, &totpErr) {
+		log.Printf("2FA Error: %s, Code: %s", totpErr.Message, totpErr.Code)
+		resp.Error = totpErr.Error()
 		return c.Status(401).JSON(resp)
-	case *account.ServiceAccountError:
-		log.Printf("Service Account Error: %s, Code: %s", e.Message, e.Code)
+	}
+	var accountErr *account.ServiceAccountError
+	if errors.As(err, &accountErr) {
+		log.Printf("Service Account Error: %s, Code: %s", accountErr.Message, accountErr.Code)
+		resp.Error = accountErr.Error()
 		if errors.Is(err, account.ErrEmailOTPRateLimited) || errors.Is(err, account.ErrReauthRateLimited) {
-			resp.Error = err.Error()
 			return c.Status(429).JSON(resp)
 		}
-		resp.Error = err.Error()
 		return c.Status(400).JSON(resp)
-	case *service.CredentialError:
-		log.Printf("Credential Error: %s, Code: %s", e.Message, e.Code)
-		resp.Error = e.Error()
+	}
+	var credentialErr *service.CredentialError
+	if errors.As(err, &credentialErr) {
+		log.Printf("Credential Error: %s, Code: %s", credentialErr.Message, credentialErr.Code)
+		resp.Error = credentialErr.Error()
 		return c.Status(400).JSON(resp)
 	}
 
-	switch err {
-	case ErrValidationFailed:
-		resp.Error = err.Error()
-		resp.Details = details
-		return c.Status(400).JSON(resp)
-	case account.ErrAccountAlreadyExists:
-		errMsg := "Account with given email address already exists"
-		resp.Error = errMsg
-		return c.Status(400).JSON(resp)
-	case dbErrors.ErrAccountNotFound, account.ErrAccountIdMissing, dbErrors.ErrProfileNotFound, dbErrors.ErrCustomRuleNotFound, dbErrors.ErrSubscriptionNotFound:
-		resp.Error = ErrResourceNotFound.Error()
-		return c.Status(404).JSON(resp)
-	case ErrInvalidRequestBody, model.ErrInvalidCustomRuleAction, account.ErrEmailAlreadyVerified, account.ErrPasswordTooSimple, account.ErrEmailNotVerified, account.ErrInvalidVerificationToken, account.ErrTokenExpired, account.ErrPasswordsDoNotMatch, profile.ErrProfileNameAlreadyExists, model.ErrInvalidRetention, profile.ErrProfileNameCannotBeEmpty, profile.ErrDefaultRuleInvalid, profile.ErrStatisticsRetentionInvalid, profile.ErrBlocklistNotFound, profile.ErrProfileNameEmpty, profile.ErrCustomRuleAlreadyExists, ErrInvalidCustomRuleSyntax, model.ErrInvalidCustomRuleSyntax, profile.ErrLastProfileInAccount, profile.ErrMaxProfilesLimitReached, profile.ErrInvalidServiceValue, profile.ErrServiceAlreadyEnabled:
-		resp.Error = badRequestErrorText(err, errMsg)
-		return c.Status(400).JSON(resp)
-	case subscription.ErrSubscriptionScheduledForDeletion:
-		resp.Error = err.Error()
-		return c.Status(409).JSON(resp)
-	case ErrSessionsLimitReached:
-		resp.Error = err.Error()
-		return c.Status(429).JSON(resp)
-	case ErrUnauthorized:
-		resp.Error = err.Error()
-		return c.Status(401).JSON(resp)
-	case profile.ErrQueryLogsRateLimited, profile.ErrStatisticsRateLimited:
-		resp.Error = err.Error()
-		return c.Status(429).JSON(resp)
-	default:
-		resp.Error = errMsg
-		return c.Status(500).JSON(resp)
+	for _, m := range sentinelStatuses {
+		for _, sentinel := range m.errs {
+			if errors.Is(err, sentinel) {
+				resp.Error = m.text(sentinel, errMsg)
+				return c.Status(m.status).JSON(resp)
+			}
+		}
 	}
+	resp.Error = errMsg
+	return c.Status(500).JSON(resp)
+}
+
+// sentinelStatus answers errs with status and the text built from the matched sentinel,
+// never from the wrapping context, which stays in the log.
+type sentinelStatus struct {
+	errs   []error
+	status int
+	text   func(sentinel error, errMsg string) string
+}
+
+func sentinelText(sentinel error, _ string) string { return sentinel.Error() }
+
+// sentinelStatuses is matched in order with errors.Is, so a wrapped sentinel answers
+// like the sentinel itself. Typed errors (*account.ServiceAccountError and the others
+// above) are answered before this table, so their sentinels do not belong in it.
+var sentinelStatuses = []sentinelStatus{
+	{
+		errs: []error{
+			ErrInvalidRequestBody, ErrValidationFailed, model.ErrInvalidCustomRuleAction,
+			profile.ErrProfileNameAlreadyExists, model.ErrInvalidRetention, profile.ErrProfileNameCannotBeEmpty,
+			profile.ErrDefaultRuleInvalid, profile.ErrStatisticsRetentionInvalid, profile.ErrBlocklistNotFound,
+			profile.ErrProfileNameEmpty, profile.ErrCustomRuleAlreadyExists, ErrInvalidCustomRuleSyntax,
+			model.ErrInvalidCustomRuleSyntax, profile.ErrLastProfileInAccount, profile.ErrMaxProfilesLimitReached,
+			profile.ErrInvalidServiceValue, profile.ErrServiceAlreadyEnabled, profile.ErrBlocklistAlreadyEnabled,
+		},
+		status: 400,
+		text:   badRequestErrorText,
+	},
+	{
+		errs: []error{
+			dbErrors.ErrAccountNotFound, dbErrors.ErrProfileNotFound, dbErrors.ErrCustomRuleNotFound,
+			dbErrors.ErrSubscriptionNotFound,
+		},
+		status: 404,
+		text:   func(error, string) string { return ErrResourceNotFound.Error() },
+	},
+	{errs: []error{ErrUnauthorized}, status: 401, text: sentinelText},
+	{errs: []error{subscription.ErrSubscriptionScheduledForDeletion}, status: 409, text: sentinelText},
+	{
+		errs:   []error{ErrSessionsLimitReached, profile.ErrQueryLogsRateLimited, profile.ErrStatisticsRateLimited},
+		status: 429,
+		text:   sentinelText,
+	},
+	{errs: []error{profile.ErrBlocklistCatalogUnavailable}, status: 503, text: sentinelText},
 }
 
 // passkeyRefusal answers a passkey error with 400 and its own text; the cause in err's

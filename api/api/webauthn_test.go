@@ -18,6 +18,7 @@ import (
 
 	"github.com/ivpn/dns/api/api/requests"
 	"github.com/ivpn/dns/api/config"
+	dbErrors "github.com/ivpn/dns/api/db/errors"
 	"github.com/ivpn/dns/api/internal/auth"
 	"github.com/ivpn/dns/api/internal/validator"
 	"github.com/ivpn/dns/api/internal/webauthn"
@@ -559,6 +560,36 @@ func (suite *WebAuthnAPITestSuite) TestDeleteLastPasskeyWithoutPasswordIsRefused
 	suite.Require().NoError(json.Unmarshal(readResponseBody(suite.T(), resp), &payload))
 	suite.Equal(passkey.ErrLastSignInMethod.Error(), payload["error"])
 	suite.Len(acc.Tokens, 1)
+	suite.mockDB.AssertNotCalled(suite.T(), "DeleteCredentialByID", mock.Anything, mock.Anything, mock.Anything)
+	suite.mockDB.AssertExpectations(suite.T())
+}
+
+// An account that no longer exists answers 404 through the wrapped not-found error.
+// specRef: L12
+func (suite *WebAuthnAPITestSuite) TestDeletePasskeyOfMissingAccountIsNotFound() {
+	server := suite.createServer()
+	accountID := primitive.NewObjectID()
+	credentialID := primitive.NewObjectID()
+
+	suite.mockDB.On("GetCredentialByID", mock.Anything, credentialID).Return(&model.Credential{ID: credentialID, AccountID: accountID}, nil).Once()
+	suite.mockDB.On("GetCredentialsCount", mock.Anything, accountID).Return(1, nil).Once()
+	suite.mockDB.On("GetAccountById", mock.Anything, accountID.Hex()).Return(nil, dbErrors.ErrAccountNotFound).Once()
+
+	handler := server.deletePasskey()
+	app := fiber.New()
+	app.Delete("/:id", func(c *fiber.Ctx) error {
+		c.Locals(auth.ACCOUNT_ID, accountID.Hex())
+		return handler(c)
+	})
+	req := httptest.NewRequest("DELETE", "/"+credentialID.Hex(), bytes.NewReader([]byte(`{"reauth_token":"reauth-token"}`)))
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := app.Test(req)
+	suite.Require().NoError(err)
+	suite.Equal(404, resp.StatusCode)
+	payload := make(map[string]any)
+	suite.Require().NoError(json.Unmarshal(readResponseBody(suite.T(), resp), &payload))
+	suite.Equal(ErrResourceNotFound.Error(), payload["error"])
 	suite.mockDB.AssertNotCalled(suite.T(), "DeleteCredentialByID", mock.Anything, mock.Anything, mock.Anything)
 	suite.mockDB.AssertExpectations(suite.T())
 }

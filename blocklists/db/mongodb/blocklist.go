@@ -148,20 +148,43 @@ func (r *BlocklistRepository) GetContent(ctx context.Context, filter map[string]
 	return contents, nil
 }
 
-// DeleteMetadata removes blocklists from the blocklists_metadata collection based on the provided filter
-func (r *BlocklistRepository) DeleteMetadata(ctx context.Context, filter map[string]any) error {
-	filterBson := bson.D{}
+// errEmptyDeleteFilter refuses a delete whose filter would match every
+// document.
+var errEmptyDeleteFilter = errors.New("delete filter selects no blocklist: refusing to delete every document")
 
-	blocklistVal, exists := filter["blocklist_id"]
-	if exists {
-		switch v := blocklistVal.(type) {
-		case string:
-			filterBson = bson.D{primitive.E{Key: "blocklist_id", Value: v}}
-		case []string:
-			filterBson = bson.D{primitive.E{Key: "blocklist_id", Value: bson.D{
-				primitive.E{Key: "$nin", Value: v},
-			}}}
+// metadataDeleteFilter maps a non-empty "blocklist_id" string to a filter.
+func metadataDeleteFilter(filter map[string]any) (bson.D, error) {
+	if id, ok := filter["blocklist_id"].(string); ok && id != "" {
+		return bson.D{{Key: "blocklist_id", Value: id}}, nil
+	}
+	return nil, errEmptyDeleteFilter
+}
+
+// contentDeleteFilter maps a non-empty "blocklist_id" string or an "_id"
+// (one ObjectID or a slice) to a filter; "_id" wins when both are given. A
+// filter that selects nothing is an error.
+func contentDeleteFilter(filter map[string]any) (bson.D, error) {
+	if idVal, exists := filter["_id"]; exists {
+		switch v := idVal.(type) {
+		case primitive.ObjectID:
+			return bson.D{{Key: "_id", Value: v}}, nil
+		case []primitive.ObjectID:
+			return bson.D{{Key: "_id", Value: bson.D{{Key: "$in", Value: v}}}}, nil
+		default:
+			return nil, errors.New("unsupported type for _id filter")
 		}
+	}
+	if id, ok := filter["blocklist_id"].(string); ok && id != "" {
+		return bson.D{{Key: "blocklist_id", Value: id}}, nil
+	}
+	return nil, errEmptyDeleteFilter
+}
+
+// DeleteMetadata removes the metadata of one blocklist.
+func (r *BlocklistRepository) DeleteMetadata(ctx context.Context, filter map[string]any) error {
+	filterBson, err := metadataDeleteFilter(filter)
+	if err != nil {
+		return err
 	}
 
 	result, err := r.blocklistsMetadataCollection.DeleteMany(ctx, filterBson)
@@ -180,48 +203,9 @@ func (r *BlocklistRepository) DeleteMetadata(ctx context.Context, filter map[str
 
 // Delete removes blocklists from the blocklists collection based on the provided filter
 func (r *BlocklistRepository) Delete(ctx context.Context, filter map[string]any) error {
-	filterBson := bson.D{}
-
-	// Handle default filter
-	defaultVal, exists := filter["default"]
-	if exists {
-		isDefault, err := cast.ToBoolE(defaultVal)
-		if err != nil {
-			return err
-		}
-		filterBson = bson.D{primitive.E{Key: "default", Value: isDefault}}
-	}
-
-	// Handle blocklist_id filter
-	blocklistVal, exists := filter["blocklist_id"]
-	if exists {
-		switch v := blocklistVal.(type) {
-		case string:
-			filterBson = bson.D{primitive.E{Key: "blocklist_id", Value: v}}
-		case map[string]any:
-			// Handle regex case for blocklist_id
-			if regex, ok := v["$regex"]; ok {
-				filterBson = bson.D{primitive.E{Key: "blocklist_id", Value: bson.D{
-					primitive.E{Key: "$regex", Value: regex},
-				}}}
-			}
-		}
-	}
-
-	// Handle _id filter
-	idVal, exists := filter["_id"]
-	if exists {
-		switch v := idVal.(type) {
-		case primitive.ObjectID:
-			filterBson = bson.D{primitive.E{Key: "_id", Value: v}}
-		case []primitive.ObjectID:
-			// Handle array of ObjectIDs
-			filterBson = bson.D{primitive.E{Key: "_id", Value: bson.D{
-				primitive.E{Key: "$in", Value: v},
-			}}}
-		default:
-			return errors.New("unsupported type for _id filter")
-		}
+	filterBson, err := contentDeleteFilter(filter)
+	if err != nil {
+		return err
 	}
 
 	result, err := r.blocklistsCollection.DeleteMany(ctx, filterBson)

@@ -1190,6 +1190,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/api.ErrResponse"
                         }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/api.ErrResponse"
+                        }
                     }
                 }
             }
