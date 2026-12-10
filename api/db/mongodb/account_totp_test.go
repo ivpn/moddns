@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	dberrors "github.com/ivpn/dns/api/db/errors"
 	"github.com/ivpn/dns/api/model"
@@ -51,6 +52,42 @@ func (s *AccountRepositorySuite) TestEnableTOTPStoresOnlyProtectedMaterial() {
 	for _, legacy := range []string{"secret", "backup_codes", "backup_codes_used", "backup_codes_legacy", "backup_code_hashes_used"} {
 		s.NotContains(totp, legacy)
 	}
+}
+
+// Turning 2FA on removes every reauth token in the same update and keeps other
+// tokens; a null tokens field does not fail the update.
+// specRef: api-endpoint-behaviour.md E2
+func (s *AccountRepositorySuite) TestEnableTOTPRemovesReauthTokens() {
+	ctx := context.Background()
+	accountID := s.newTOTPAccount()
+	id, err := primitive.ObjectIDFromHex(accountID)
+	s.Require().NoError(err)
+	coll := s.client.Database(s.dbName).Collection("accounts_test")
+	expires := time.Now().UTC().Add(time.Hour).Truncate(time.Millisecond)
+	reset := model.Token{Type: "password_reset", Value: "reset", ExpiresAt: expires}
+	_, err = coll.UpdateByID(ctx, id, bson.M{"$set": bson.M{"tokens": []model.Token{
+		{Type: "reauth_account_deletion", Value: "a", ExpiresAt: expires},
+		reset,
+		{Type: "reauth_totp_enable", Value: "b", ExpiresAt: expires},
+	}}})
+	s.Require().NoError(err)
+
+	s.Require().NoError(s.repo.EnableTOTP(ctx, accountID, "$v1.kid.sealed", []string{"$h1", "h2"}))
+
+	got, err := s.repo.GetAccountById(ctx, accountID)
+	s.Require().NoError(err)
+	s.Equal([]model.Token{reset}, normaliseTokens(got.Tokens))
+	totp := s.rawTOTP(accountID)
+	s.Equal("$v1.kid.sealed", totp["secret_sealed"], "values are stored as given")
+	s.ElementsMatch(bson.A{"$h1", "h2"}, totp["backup_code_hashes"])
+
+	nullTokens := s.newTOTPAccount()
+	nullID, err := primitive.ObjectIDFromHex(nullTokens)
+	s.Require().NoError(err)
+	_, err = coll.UpdateByID(ctx, nullID, bson.M{"$set": bson.M{"tokens": nil}})
+	s.Require().NoError(err)
+	s.Require().NoError(s.repo.EnableTOTP(ctx, nullTokens, "v1.kid.sealed", []string{"h1"}))
+	s.Equal(true, s.rawTOTP(nullTokens)["enabled"])
 }
 
 // specRef: api-endpoint-behaviour.md E2

@@ -69,6 +69,7 @@ func (r *totpRepo) EnableTOTP(_ context.Context, id, sealed string, hashes []str
 		return dbErrors.ErrTOTPStateChanged
 	}
 	acc.MFA.TOTP = model.TotpSettings{Enabled: true, SecretSealed: sealed, BackupCodeHashes: slices.Clone(hashes)}
+	reauth.RemoveAll(&acc)
 	r.accounts[id] = acc
 	return nil
 }
@@ -1076,6 +1077,68 @@ func TestPasswordChangeNeedsAPasswordSetToken(t *testing.T) {
 	acc := f.repo.accounts[f.id]
 	f.repo.mu.Unlock()
 	require.True(t, auth.CheckPasswordHash("N3w-Passw0rd-Long!", *acc.Password))
+}
+
+// emailChange runs an email change with token; it fails only on the reauth token.
+func (f *totpFixture) emailChange(token *string) error {
+	return f.svc.UpdateAccount(context.Background(), f.id, []model.AccountUpdate{
+		{Operation: model.UpdateOperationReplace, Path: "/email", Value: map[string]any{"reauth_token": *token, "new_email": "changed@example.com"}},
+	})
+}
+
+// reauthTokenTypes lists the types of the reauth tokens stored on the account.
+func (f *totpFixture) reauthTokenTypes() []string {
+	f.repo.mu.Lock()
+	defer f.repo.mu.Unlock()
+	var types []string
+	for _, t := range f.repo.accounts[f.id].Tokens {
+		if strings.HasPrefix(t.Type, "reauth_") {
+			types = append(types, t.Type)
+		}
+	}
+	return types
+}
+
+// Changing the password removes every outstanding reauth token, the one it
+// consumed and those of other purposes alike; other tokens stay. A refused
+// change removes none.
+// specRef: api-endpoint-behaviour.md B3a, B15
+func TestPasswordChangeRemovesOutstandingReauthTokens(t *testing.T) {
+	ctx := context.Background()
+	f := newTOTPFixture(t, testStorageKey(1))
+	reset := model.Token{Type: auth.TokenTypePasswordReset, Value: "reset", ExpiresAt: time.Now().Add(time.Hour)}
+	f.addToken(reset)
+	emailToken := f.reauthToken("email_change", "")
+	spare := f.reauthToken("password_set", "")
+	token := f.reauthToken("password_set", "")
+	change := func(token *string, password string) error {
+		return f.svc.UpdateAccount(ctx, f.id, []model.AccountUpdate{
+			{Operation: model.UpdateOperationTest, Path: "/password", Value: map[string]any{"reauth_token": *token}},
+			{Operation: model.UpdateOperationReplace, Path: "/password", Value: password},
+		})
+	}
+
+	require.ErrorIs(t, change(token, "abc"), account.ErrPasswordTooSimple)
+	require.Len(t, f.reauthTokenTypes(), 3, "a refused change removes no token")
+
+	require.NoError(t, change(token, "N3w-Passw0rd-Long!"))
+	require.Empty(t, f.reauthTokenTypes())
+	require.ErrorIs(t, f.emailChange(emailToken), reauth.ErrInvalidReauthToken)
+	require.ErrorIs(t, change(spare, "Th1rd-Passw0rd-Long!"), reauth.ErrInvalidReauthToken)
+	f.repo.mu.Lock()
+	tokens := f.repo.accounts[f.id].Tokens
+	f.repo.mu.Unlock()
+	require.Equal(t, []model.Token{reset}, tokens)
+}
+
+// Turning 2FA on removes every reauth token issued before it, so none issued
+// for the password alone outlives the change. specRef: api-endpoint-behaviour.md E2, B15
+func TestTotpConfirmRemovesOutstandingReauthTokens(t *testing.T) {
+	f := newTOTPFixture(t, testStorageKey(1))
+	emailToken := f.reauthToken("email_change", "")
+	f.enable(t)
+	require.Empty(t, f.reauthTokenTypes())
+	require.ErrorIs(t, f.emailChange(emailToken), reauth.ErrInvalidReauthToken)
 }
 
 // Turning 2FA off and regenerating first consume a reauth token of the

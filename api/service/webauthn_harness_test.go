@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -24,6 +25,7 @@ import (
 
 	"github.com/ivpn/dns/api/cache"
 	"github.com/ivpn/dns/api/config"
+	dbErrors "github.com/ivpn/dns/api/db/errors"
 	"github.com/ivpn/dns/api/internal/auth"
 	"github.com/ivpn/dns/api/internal/reauth"
 	"github.com/ivpn/dns/api/internal/webauthn"
@@ -99,11 +101,26 @@ func (s *passkeyStore) AddReauthToken(_ context.Context, accountID string, token
 	}
 	kept := make([]model.Token, 0, len(acc.Tokens)+1)
 	for _, t := range acc.Tokens {
-		if !strings.HasPrefix(t.Type, "reauth_") || t.ExpiresAt.After(now) {
+		if !strings.HasPrefix(t.Type, auth.TokenTypeReauthPrefix) || t.ExpiresAt.After(now) {
 			kept = append(kept, t)
 		}
 	}
 	acc.Tokens = append(kept, token)
+	return nil
+}
+
+// ConsumeReauthTokens removes every reauth token while the given one is stored and
+// unexpired, like the MongoDB store.
+func (s *passkeyStore) ConsumeReauthTokens(_ context.Context, accountID, tokenType, value string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	acc, ok := s.accounts[accountID]
+	if !ok || !slices.ContainsFunc(acc.Tokens, func(t model.Token) bool {
+		return t.Type == tokenType && t.Value == value && t.ExpiresAt.After(now)
+	}) {
+		return dbErrors.ErrTokenNotFound
+	}
+	acc.Tokens = slices.DeleteFunc(acc.Tokens, func(t model.Token) bool { return strings.HasPrefix(t.Type, auth.TokenTypeReauthPrefix) })
 	return nil
 }
 
@@ -667,11 +684,15 @@ func TestPasskeyHarnessDeletePasskey(t *testing.T) {
 	require.NoError(t, h.addPasskey(acc, h.grantReauthToken(acc, auth.TokenTypeReauthPasskeyAdd), authenticator, second))
 	authenticator.AddCredential(second)
 
+	exportToken, err := h.reauth(acc, "profile_export", authenticator, first)
+	require.NoError(t, err)
 	reauth, err := h.reauth(acc, "passkey_delete", authenticator, second)
 	require.NoError(t, err)
 	firstID := h.storedCredential(acc, first).ID
 	require.NoError(t, h.svc.DeletePasskeyByID(h.ctx, firstID, acc.ID, &reauth.Value))
 	require.Len(t, h.credentials(acc), 1)
+	require.False(t, slices.ContainsFunc(acc.Tokens, func(tok model.Token) bool { return tok.Value == exportToken.Value }),
+		"removing a passkey removes the reauth tokens issued before it")
 
 	_, _, err = h.login(acc, authenticator, first)
 	require.Error(t, err, "a deleted passkey cannot sign in")

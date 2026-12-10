@@ -617,6 +617,9 @@ func (a *AccountService) handlePasswordUpdate(acc *model.Account, updates []mode
 			if err := acc.SetPassword(pass); err != nil {
 				return err
 			}
+			// Outstanding reauth tokens die with the credentials they were issued against;
+			// removed in the same account write as the new password.
+			reauth.RemoveAll(acc)
 			// consume verification so another replace needs new test
 			verified = false
 		default:

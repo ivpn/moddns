@@ -319,12 +319,29 @@ func TestNew_TokenOfThePurposeThatVerifyConsumes(t *testing.T) {
 	assert.Equal(t, "pr", acc.Tokens[0].Value)
 }
 
-// AccountRepository.AddReauthToken prunes expired tokens by this type prefix.
+// AccountRepository.AddReauthToken, ClearReauthTokens and EnableTOTP, and
+// RemoveAll, find reauth tokens by this type prefix.
 func TestNew_EveryReauthTokenTypeHasTheReauthPrefix(t *testing.T) {
 	for purpose, tokenType := range reauth.Purposes {
 		assert.True(t, strings.HasPrefix(tokenType, "reauth_"), purpose)
 	}
 	assert.False(t, strings.HasPrefix(auth.TokenTypePasswordReset, "reauth_"))
+}
+
+// specRef: api-endpoint-behaviour.md B3a, C2
+func TestRemoveAll_KeepsOnlyOtherTokens(t *testing.T) {
+	reset := model.Token{Type: auth.TokenTypePasswordReset, Value: "pr", ExpiresAt: time.Now().Add(time.Hour)}
+	acc := &model.Account{Tokens: []model.Token{
+		{Type: auth.TokenTypeReauthEmailChange, Value: "a", ExpiresAt: time.Now().Add(time.Minute)},
+		reset,
+		{Type: auth.TokenTypeReauthPasswordSet, Value: "b", ExpiresAt: time.Now().Add(-time.Minute)},
+	}}
+	reauth.RemoveAll(acc)
+	assert.Equal(t, []model.Token{reset}, acc.Tokens)
+
+	empty := &model.Account{}
+	reauth.RemoveAll(empty)
+	assert.Empty(t, empty.Tokens)
 }
 
 func TestNew_UnknownPurpose(t *testing.T) {

@@ -31,6 +31,9 @@ func GetHeaderSessionsRemove(c *fiber.Ctx) bool {
 	return cast.ToBool(remove)
 }
 
+// TokenTypeReauthPrefix starts the type of every reauth token.
+const TokenTypeReauthPrefix = "reauth_"
+
 const (
 	TokenTypePasswordReset           string        = "password_reset"                 //nolint:gosec
 	TokenTypeReauthEmailChange       string        = "reauth_email_change"            //nolint:gosec

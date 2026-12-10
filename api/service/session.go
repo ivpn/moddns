@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/ivpn/dns/api/api/requests"
+	dbErrors "github.com/ivpn/dns/api/db/errors"
 	"github.com/ivpn/dns/api/internal/auth"
 	"github.com/ivpn/dns/api/internal/reauth"
 	"github.com/ivpn/dns/api/model"
@@ -32,6 +33,16 @@ func (s *Service) SaveSession(ctx context.Context, session model.SessionPayload,
 	}
 
 	return nil
+}
+
+// Logout ends the session sessionToken of account accID. Reauth tokens are
+// not bound to a session, so every outstanding one of the account is removed
+// first; if that fails the session is kept and the client can retry.
+func (s *Service) Logout(ctx context.Context, accID, sessionToken string) error {
+	if err := s.Store.ClearReauthTokens(ctx, accID); err != nil && !errors.Is(err, dbErrors.ErrAccountNotFound) {
+		return err
+	}
+	return s.DeleteSession(ctx, sessionToken)
 }
 
 func (s *Service) DeleteSession(ctx context.Context, token string) error {
@@ -63,15 +74,26 @@ func (s *Service) DeleteSessionsByAccountID(ctx context.Context, accID string) e
 // DeleteOtherSessions signs out every session but the current one once the
 // account owner presents a reauth token of purpose sessions_delete.
 func (s *Service) DeleteOtherSessions(ctx context.Context, accID, currentToken string, req requests.SessionsDeleteRequest) error {
-	if _, err := reauth.Verify(ctx, s.Store, reauth.Params{
-		AccountId:        accID,
-		TokenType:        auth.TokenTypeReauthSessionsDelete,
-		ReauthToken:      req.ReauthToken,
-		PersistOnConsume: true,
+	if err := reauth.VerifyAndRemoveAll(ctx, s.Store, reauth.Params{
+		AccountId:   accID,
+		TokenType:   auth.TokenTypeReauthSessionsDelete,
+		ReauthToken: req.ReauthToken,
 	}); err != nil {
 		return err
 	}
 	return s.DeleteSessionsByAccountIDExceptCurrent(ctx, accID, currentToken)
+}
+
+// EndOtherSessions signs out every session of the account except keepToken (every
+// session when it is empty) and, as Logout does, first removes every outstanding reauth token.
+func (s *Service) EndOtherSessions(ctx context.Context, accID, keepToken string) error {
+	if err := s.Store.ClearReauthTokens(ctx, accID); err != nil && !errors.Is(err, dbErrors.ErrAccountNotFound) {
+		return err
+	}
+	if keepToken == "" {
+		return s.DeleteSessionsByAccountID(ctx, accID)
+	}
+	return s.DeleteSessionsByAccountIDExceptCurrent(ctx, accID, keepToken)
 }
 
 func (s *Service) DeleteSessionsByAccountIDExceptCurrent(ctx context.Context, accID, currentToken string) error {

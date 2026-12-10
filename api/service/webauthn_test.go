@@ -50,7 +50,7 @@ func TestDeletePasskeyByIDKeepsASignInMethod(t *testing.T) {
 			store.On("GetCredentialsCount", mock.Anything, accountID).Return(tt.credentials, nil).Once()
 			store.On("GetAccountById", mock.Anything, accountID.Hex()).Return(acc, nil)
 			if tt.expectedErr == nil {
-				store.On("UpdateAccount", mock.Anything, acc).Return(acc, nil).Once()
+				store.On("ConsumeReauthTokens", mock.Anything, accountID.Hex(), auth.TokenTypeReauthPasskeyDelete, "reauth-token", mock.Anything).Return(nil).Once()
 				store.On("DeleteCredentialByID", mock.Anything, credentialID, accountID).Return(nil).Once()
 			}
 
@@ -59,13 +59,12 @@ func TestDeletePasskeyByIDKeepsASignInMethod(t *testing.T) {
 
 			if tt.expectedErr != nil {
 				require.ErrorIs(t, err, tt.expectedErr)
-				store.AssertNotCalled(t, "UpdateAccount", mock.Anything, mock.Anything)
+				store.AssertNotCalled(t, "ConsumeReauthTokens", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 				store.AssertNotCalled(t, "DeleteCredentialByID", mock.Anything, mock.Anything, mock.Anything)
 				require.Len(t, acc.Tokens, 1, "a refused deletion must not consume the reauth token")
 				return
 			}
 			require.NoError(t, err)
-			require.Empty(t, acc.Tokens)
 			store.AssertExpectations(t)
 		})
 	}

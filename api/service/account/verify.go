@@ -10,6 +10,7 @@ import (
 
 	dbErrors "github.com/ivpn/dns/api/db/errors"
 	"github.com/ivpn/dns/api/internal/auth"
+	"github.com/ivpn/dns/api/internal/reauth"
 	"github.com/ivpn/dns/api/internal/utils"
 	"github.com/ivpn/dns/api/model"
 	"github.com/pquerna/otp"
@@ -159,6 +160,8 @@ func (a *AccountService) VerifyPasswordReset(ctx context.Context, tokenValue, ne
 		return err
 	}
 	acc.Tokens = others
+	// Outstanding reauth tokens die with the credentials they were issued against.
+	reauth.RemoveAll(acc)
 	_, err = a.AccountRepository.UpdateAccount(ctx, acc)
 	if err != nil {
 		return err

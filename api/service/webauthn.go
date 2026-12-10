@@ -295,11 +295,11 @@ func (s *Service) DeletePasskeyByID(ctx context.Context, credentialID primitive.
 		return err
 	}
 
-	if _, err := reauth.Verify(ctx, s.Store, reauth.Params{
-		AccountId:        accountID.Hex(),
-		TokenType:        auth.TokenTypeReauthPasskeyDelete,
-		ReauthToken:      reauthToken,
-		PersistOnConsume: true,
+	// Tokens issued before the removal may have come from this passkey.
+	if err := reauth.VerifyAndRemoveAll(ctx, s.Store, reauth.Params{
+		AccountId:   accountID.Hex(),
+		TokenType:   auth.TokenTypeReauthPasskeyDelete,
+		ReauthToken: reauthToken,
 	}); err != nil {
 		return err
 	}

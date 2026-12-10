@@ -484,7 +484,8 @@ func (suite *WebAuthnAPITestSuite) TestBeginAddPasskeyRequiresVerification() {
 	}
 }
 
-// specRef: F8
+// Removing a passkey takes a passkey_delete reauth token and removes every reauth
+// token of the account with it. specRef: F8
 func (suite *WebAuthnAPITestSuite) TestDeletePasskeyRequiresVerification() {
 	accountID := primitive.NewObjectID()
 	credentialID := primitive.NewObjectID()
@@ -516,7 +517,7 @@ func (suite *WebAuthnAPITestSuite) TestDeletePasskeyRequiresVerification() {
 			suite.mockDB.On("GetCredentialsCount", mock.Anything, accountID).Return(2, nil).Maybe()
 			suite.mockDB.On("GetAccountById", mock.Anything, accountID.Hex()).Return(&acc, nil).Maybe()
 			if tt.verified {
-				suite.mockDB.On("UpdateAccount", mock.Anything, mock.Anything).Return(&acc, nil).Maybe()
+				suite.mockDB.On("ConsumeReauthTokens", mock.Anything, accountID.Hex(), auth.TokenTypeReauthPasskeyDelete, "reauth-token", mock.Anything).Return(nil).Once()
 				suite.mockDB.On("DeleteCredentialByID", mock.Anything, credentialID, accountID).Return(nil).Once()
 			}
 
@@ -534,7 +535,7 @@ func (suite *WebAuthnAPITestSuite) TestDeletePasskeyRequiresVerification() {
 			suite.Require().NoError(err)
 			if tt.verified {
 				suite.Equal(204, resp.StatusCode)
-				suite.Empty(acc.Tokens, "the reauth token is single-use")
+				suite.mockDB.AssertExpectations(suite.T())
 			} else {
 				suite.Equal(400, resp.StatusCode)
 				suite.mockDB.AssertNotCalled(suite.T(), "DeleteCredentialByID", mock.Anything, mock.Anything, mock.Anything)

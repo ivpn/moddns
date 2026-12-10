@@ -23,9 +23,17 @@ type AccountRepository interface {
 	// reauth tokens, so a concurrent write neither loses it nor restores another token;
 	// errors.ErrAccountNotFound when there is no such account.
 	AddReauthToken(ctx context.Context, accountId string, token model.Token, now time.Time) error
+	// ClearReauthTokens removes every reauth token of the account in one update that
+	// writes no other field; errors.ErrAccountNotFound when there is no such account.
+	ClearReauthTokens(ctx context.Context, accountId string) error
+	// ConsumeReauthTokens removes every reauth token of the account in one update,
+	// only while it holds the token of tokenType and value unexpired at now, so the
+	// token is used once; errors.ErrTokenNotFound otherwise.
+	ConsumeReauthTokens(ctx context.Context, accountId, tokenType, value string, now time.Time) error
 
-	// EnableTOTP stores the sealed secret and backup-code digests and enables
-	// TOTP; errors.ErrTOTPStateChanged when TOTP is already enabled.
+	// EnableTOTP stores the sealed secret and backup-code digests, enables TOTP
+	// and removes every reauth token in the same update; errors.ErrTOTPStateChanged
+	// when TOTP is already enabled.
 	EnableTOTP(ctx context.Context, accountId, sealedSecret string, backupCodeHashes []string) error
 	// DisableTOTP disables TOTP and removes every stored secret and backup
 	// code, if the 2FA state still matches proof (a backup code in proof is

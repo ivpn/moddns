@@ -102,6 +102,8 @@ type Servicer interface {
 	CredentialServicer
 	dnsstamp.DNSStampServicer
 	DeleteOtherSessions(ctx context.Context, accID, currentToken string, req requests.SessionsDeleteRequest) error
+	Logout(ctx context.Context, accID, sessionToken string) error
+	EndOtherSessions(ctx context.Context, accID, keepToken string) error
 }
 
 type CredentialServicer interface {

@@ -171,6 +171,63 @@ func (_c *AccountRepository_AddReauthToken_Call) RunAndReturn(run func(ctx conte
 	return _c
 }
 
+// ClearReauthTokens provides a mock function for the type AccountRepository
+func (_mock *AccountRepository) ClearReauthTokens(ctx context.Context, accountId string) error {
+	ret := _mock.Called(ctx, accountId)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ClearReauthTokens")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) error); ok {
+		r0 = returnFunc(ctx, accountId)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// AccountRepository_ClearReauthTokens_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ClearReauthTokens'
+type AccountRepository_ClearReauthTokens_Call struct {
+	*mock.Call
+}
+
+// ClearReauthTokens is a helper method to define mock.On call
+//   - ctx context.Context
+//   - accountId string
+func (_e *AccountRepository_Expecter) ClearReauthTokens(ctx interface{}, accountId interface{}) *AccountRepository_ClearReauthTokens_Call {
+	return &AccountRepository_ClearReauthTokens_Call{Call: _e.mock.On("ClearReauthTokens", ctx, accountId)}
+}
+
+func (_c *AccountRepository_ClearReauthTokens_Call) Run(run func(ctx context.Context, accountId string)) *AccountRepository_ClearReauthTokens_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *AccountRepository_ClearReauthTokens_Call) Return(err error) *AccountRepository_ClearReauthTokens_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *AccountRepository_ClearReauthTokens_Call) RunAndReturn(run func(ctx context.Context, accountId string) error) *AccountRepository_ClearReauthTokens_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ConsumeBackupCode provides a mock function for the type AccountRepository
 func (_mock *AccountRepository) ConsumeBackupCode(ctx context.Context, accountId string, backupCodeHash string) (bool, error) {
 	ret := _mock.Called(ctx, accountId, backupCodeHash)
@@ -311,6 +368,81 @@ func (_c *AccountRepository_ConsumeLegacyBackupCode_Call) Return(b bool, err err
 }
 
 func (_c *AccountRepository_ConsumeLegacyBackupCode_Call) RunAndReturn(run func(ctx context.Context, accountId string, backupCode string) (bool, error)) *AccountRepository_ConsumeLegacyBackupCode_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ConsumeReauthTokens provides a mock function for the type AccountRepository
+func (_mock *AccountRepository) ConsumeReauthTokens(ctx context.Context, accountId string, tokenType string, value string, now time.Time) error {
+	ret := _mock.Called(ctx, accountId, tokenType, value, now)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ConsumeReauthTokens")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, time.Time) error); ok {
+		r0 = returnFunc(ctx, accountId, tokenType, value, now)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// AccountRepository_ConsumeReauthTokens_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ConsumeReauthTokens'
+type AccountRepository_ConsumeReauthTokens_Call struct {
+	*mock.Call
+}
+
+// ConsumeReauthTokens is a helper method to define mock.On call
+//   - ctx context.Context
+//   - accountId string
+//   - tokenType string
+//   - value string
+//   - now time.Time
+func (_e *AccountRepository_Expecter) ConsumeReauthTokens(ctx interface{}, accountId interface{}, tokenType interface{}, value interface{}, now interface{}) *AccountRepository_ConsumeReauthTokens_Call {
+	return &AccountRepository_ConsumeReauthTokens_Call{Call: _e.mock.On("ConsumeReauthTokens", ctx, accountId, tokenType, value, now)}
+}
+
+func (_c *AccountRepository_ConsumeReauthTokens_Call) Run(run func(ctx context.Context, accountId string, tokenType string, value string, now time.Time)) *AccountRepository_ConsumeReauthTokens_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		var arg4 time.Time
+		if args[4] != nil {
+			arg4 = args[4].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *AccountRepository_ConsumeReauthTokens_Call) Return(err error) *AccountRepository_ConsumeReauthTokens_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *AccountRepository_ConsumeReauthTokens_Call) RunAndReturn(run func(ctx context.Context, accountId string, tokenType string, value string, now time.Time) error) *AccountRepository_ConsumeReauthTokens_Call {
 	_c.Call.Return(run)
 	return _c
 }

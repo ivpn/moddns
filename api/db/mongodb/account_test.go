@@ -284,6 +284,91 @@ func (s *AccountRepositorySuite) TestAddReauthToken() {
 	s.ErrorIs(s.repo.AddReauthToken(ctx, primitive.NewObjectID().Hex(), issued, now), dbErrors.ErrAccountNotFound)
 }
 
+// ClearReauthTokens removes every reauth token, live or expired, and leaves other
+// tokens and fields alone; an account whose tokens field is null is fine too.
+// specRef: api-endpoint-behaviour.md A2, A3
+func (s *AccountRepositorySuite) TestClearReauthTokens() {
+	if s.client == nil {
+		s.T().Skip("client unavailable")
+	}
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Millisecond)
+
+	accountID := primitive.NewObjectID().Hex()
+	acc, err := s.repo.CreateAccount(ctx, "clear-reauth@example.com", "secret", accountID, "profile-C")
+	s.Require().NoError(err)
+	reset := model.Token{Type: "password_reset", Value: "reset", ExpiresAt: now.Add(time.Hour)}
+	acc.Tokens = []model.Token{
+		{Type: "reauth_account_deletion", Value: "live", ExpiresAt: now.Add(time.Minute)},
+		reset,
+		{Type: "reauth_email_change", Value: "expired", ExpiresAt: now.Add(-time.Minute)},
+	}
+	_, err = s.repo.UpdateAccount(ctx, acc)
+	s.Require().NoError(err)
+	// A write the clear never read must survive.
+	changed := "changed-hash"
+	acc.Password = &changed
+	_, err = s.repo.UpdateAccount(ctx, acc)
+	s.Require().NoError(err)
+
+	s.Require().NoError(s.repo.ClearReauthTokens(ctx, accountID))
+	got, err := s.repo.GetAccountById(ctx, accountID)
+	s.Require().NoError(err)
+	s.Equal([]model.Token{reset}, normaliseTokens(got.Tokens))
+	s.Require().NotNil(got.Password)
+	s.Equal(changed, *got.Password)
+
+	acc.Tokens = nil
+	_, err = s.repo.UpdateAccount(ctx, acc)
+	s.Require().NoError(err)
+	s.Require().NoError(s.repo.ClearReauthTokens(ctx, accountID))
+
+	s.ErrorIs(s.repo.ClearReauthTokens(ctx, primitive.NewObjectID().Hex()), dbErrors.ErrAccountNotFound)
+}
+
+// ConsumeReauthTokens removes every reauth token only while the presented one is
+// stored and unexpired, so a second use of the same token finds nothing to remove.
+// specRef: api-endpoint-behaviour.md A3, F8
+func (s *AccountRepositorySuite) TestConsumeReauthTokens() {
+	if s.client == nil {
+		s.T().Skip("client unavailable")
+	}
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Millisecond)
+
+	accountID := primitive.NewObjectID().Hex()
+	acc, err := s.repo.CreateAccount(ctx, "consume-reauth@example.com", "secret", accountID, "profile-D")
+	s.Require().NoError(err)
+	reset := model.Token{Type: "password_reset", Value: "reset", ExpiresAt: now.Add(time.Hour)}
+	acc.Tokens = []model.Token{
+		{Type: "reauth_sessions_delete", Value: "live", ExpiresAt: now.Add(time.Minute)},
+		{Type: "reauth_account_deletion", Value: "other", ExpiresAt: now.Add(time.Minute)},
+		{Type: "reauth_passkey_delete", Value: "expired", ExpiresAt: now.Add(-time.Minute)},
+		reset,
+	}
+	_, err = s.repo.UpdateAccount(ctx, acc)
+	s.Require().NoError(err)
+
+	for name, tc := range map[string]struct{ tokenType, value string }{
+		"other purpose": {"reauth_passkey_delete", "live"},
+		"other value":   {"reauth_sessions_delete", "nope"},
+		"expired":       {"reauth_passkey_delete", "expired"},
+	} {
+		s.ErrorIs(s.repo.ConsumeReauthTokens(ctx, accountID, tc.tokenType, tc.value, now), dbErrors.ErrTokenNotFound, name)
+	}
+	got, err := s.repo.GetAccountById(ctx, accountID)
+	s.Require().NoError(err)
+	s.Len(got.Tokens, 4, "a refused consume removes nothing")
+
+	s.Require().NoError(s.repo.ConsumeReauthTokens(ctx, accountID, "reauth_sessions_delete", "live", now))
+	got, err = s.repo.GetAccountById(ctx, accountID)
+	s.Require().NoError(err)
+	s.Equal([]model.Token{reset}, normaliseTokens(got.Tokens))
+	s.ErrorIs(s.repo.ConsumeReauthTokens(ctx, accountID, "reauth_sessions_delete", "live", now), dbErrors.ErrTokenNotFound, "the token is used once")
+
+	s.ErrorIs(s.repo.ConsumeReauthTokens(ctx, primitive.NewObjectID().Hex(), "reauth_sessions_delete", "live", now), dbErrors.ErrTokenNotFound)
+}
+
 // normaliseTokens puts stored expiry times in UTC so they compare with the inputs.
 func normaliseTokens(tokens []model.Token) []model.Token {
 	out := make([]model.Token, len(tokens))

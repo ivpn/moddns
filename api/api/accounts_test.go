@@ -866,6 +866,7 @@ func (suite *AccountsAPITestSuite) TestLogout_ClearsAuthCookieOnly() {
 		true,
 		nil,
 	)
+	suite.mockDB.On("ClearReauthTokens", mock.Anything, testAccountID).Return(nil)
 	suite.mockDB.On("DeleteSession", mock.Anything, testSessionToken).Return(nil)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/accounts/logout", nil)

@@ -22,6 +22,7 @@ package reauth
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	dbErrors "github.com/ivpn/dns/api/db/errors"
@@ -130,6 +131,40 @@ func Verify(ctx context.Context, store Store, p Params) (*model.Account, error) 
 	return account, nil
 }
 
+// Remover is a Store that also removes reauth tokens in one targeted update.
+type Remover interface {
+	Store
+	ConsumeReauthTokens(ctx context.Context, accountId, tokenType, value string, now time.Time) error
+}
+
+// VerifyAndRemoveAll checks the reauth token, then removes it with every other reauth
+// token of the account in one update that applies only while the token is still
+// stored, so two requests cannot both use it.
+func VerifyAndRemoveAll(ctx context.Context, store Remover, p Params) error {
+	if p.ReauthToken == nil || *p.ReauthToken == "" {
+		return ErrMissingAuthMethod
+	}
+	account, err := store.GetAccountById(ctx, p.AccountId)
+	if err != nil {
+		if errors.Is(err, dbErrors.ErrAccountNotFound) {
+			return ErrInvalidReauthToken
+		}
+		return err
+	}
+	// Checked on a copy: the store removes the tokens.
+	check := *account
+	if err := consume(&check, p); err != nil {
+		return err
+	}
+	if err := store.ConsumeReauthTokens(ctx, p.AccountId, p.TokenType, *p.ReauthToken, time.Now()); err != nil {
+		if errors.Is(err, dbErrors.ErrTokenNotFound) {
+			return ErrInvalidReauthToken
+		}
+		return err
+	}
+	return nil
+}
+
 // VerifyOnAccount consumes the reauth token on an already-loaded account. It
 // removes the token from account.Tokens in place; the caller persists the
 // account afterwards. PersistOnConsume is ignored.
@@ -163,6 +198,18 @@ func consume(account *model.Account, p Params) error {
 	}
 	account.Tokens = kept
 	return nil
+}
+
+// RemoveAll removes every reauth token from account.Tokens in place, leaving
+// other tokens; the caller persists the account.
+func RemoveAll(account *model.Account) {
+	kept := make([]model.Token, 0, len(account.Tokens))
+	for _, t := range account.Tokens {
+		if !strings.HasPrefix(t.Type, auth.TokenTypeReauthPrefix) {
+			kept = append(kept, t)
+		}
+	}
+	account.Tokens = kept
 }
 
 // New creates a reauth token for purpose. The caller stores it with

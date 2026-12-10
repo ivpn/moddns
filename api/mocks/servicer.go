@@ -1967,6 +1967,69 @@ func (_c *Servicer_EnableServices_Call) RunAndReturn(run func(ctx context.Contex
 	return _c
 }
 
+// EndOtherSessions provides a mock function for the type Servicer
+func (_mock *Servicer) EndOtherSessions(ctx context.Context, accID string, keepToken string) error {
+	ret := _mock.Called(ctx, accID, keepToken)
+
+	if len(ret) == 0 {
+		panic("no return value specified for EndOtherSessions")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = returnFunc(ctx, accID, keepToken)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// Servicer_EndOtherSessions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'EndOtherSessions'
+type Servicer_EndOtherSessions_Call struct {
+	*mock.Call
+}
+
+// EndOtherSessions is a helper method to define mock.On call
+//   - ctx context.Context
+//   - accID string
+//   - keepToken string
+func (_e *Servicer_Expecter) EndOtherSessions(ctx interface{}, accID interface{}, keepToken interface{}) *Servicer_EndOtherSessions_Call {
+	return &Servicer_EndOtherSessions_Call{Call: _e.mock.On("EndOtherSessions", ctx, accID, keepToken)}
+}
+
+func (_c *Servicer_EndOtherSessions_Call) Run(run func(ctx context.Context, accID string, keepToken string)) *Servicer_EndOtherSessions_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *Servicer_EndOtherSessions_Call) Return(err error) *Servicer_EndOtherSessions_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *Servicer_EndOtherSessions_Call) RunAndReturn(run func(ctx context.Context, accID string, keepToken string) error) *Servicer_EndOtherSessions_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Export provides a mock function for the type Servicer
 func (_mock *Servicer) Export(ctx context.Context, accountId string, scope string, profileIds []string, reauthToken *string) (*model.ExportEnvelope, error) {
 	ret := _mock.Called(ctx, accountId, scope, profileIds, reauthToken)
@@ -3782,6 +3845,69 @@ func (_c *Servicer_Import_Call) Return(importResult *profile.ImportResult, err e
 }
 
 func (_c *Servicer_Import_Call) RunAndReturn(run func(ctx context.Context, accountId string, mode string, payload *model.ExportEnvelope, reauthToken *string) (*profile.ImportResult, error)) *Servicer_Import_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Logout provides a mock function for the type Servicer
+func (_mock *Servicer) Logout(ctx context.Context, accID string, sessionToken string) error {
+	ret := _mock.Called(ctx, accID, sessionToken)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Logout")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = returnFunc(ctx, accID, sessionToken)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// Servicer_Logout_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Logout'
+type Servicer_Logout_Call struct {
+	*mock.Call
+}
+
+// Logout is a helper method to define mock.On call
+//   - ctx context.Context
+//   - accID string
+//   - sessionToken string
+func (_e *Servicer_Expecter) Logout(ctx interface{}, accID interface{}, sessionToken interface{}) *Servicer_Logout_Call {
+	return &Servicer_Logout_Call{Call: _e.mock.On("Logout", ctx, accID, sessionToken)}
+}
+
+func (_c *Servicer_Logout_Call) Run(run func(ctx context.Context, accID string, sessionToken string)) *Servicer_Logout_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *Servicer_Logout_Call) Return(err error) *Servicer_Logout_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *Servicer_Logout_Call) RunAndReturn(run func(ctx context.Context, accID string, sessionToken string) error) *Servicer_Logout_Call {
 	_c.Call.Return(run)
 	return _c
 }

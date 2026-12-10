@@ -201,8 +201,11 @@ func (s *APIServer) finishLogin() fiber.Handler {
 
 		// Check if sessions should be removed
 		if auth.GetHeaderSessionsRemove(c) {
-			// Delete all existing sessions except the newly created one
-			if err := s.Service.DeleteSessionsByAccountIDExceptCurrent(c.UserContext(), account.ID.Hex(), token); err != nil {
+			if err := s.Service.EndOtherSessions(c.UserContext(), account.ID.Hex(), token); err != nil {
+				// The new session is never handed out, so it must not hold a session slot.
+				if err := s.Service.DeleteSession(c.UserContext(), token); err != nil {
+					log.Ctx(c.UserContext()).Err(err).Msg("failed to delete session after removing other sessions failed")
+				}
 				return HandleError(c, err, "Failed to remove existing sessions")
 			}
 		} else {
