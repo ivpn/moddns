@@ -36,10 +36,6 @@ import CutOffDataCollection from "@/components/data-collection/CutOffDataCollect
 import BetaEndingBanner from "@/components/BetaEndingBanner";
 import BackupRestoreSection from "@/components/BackupRestoreSection";
 
-interface PreferencesSectionProps {
-    account: ModelAccount | null;
-}
-
 // Discriminated union for section items
 interface BaseItem {
     name: string;
@@ -73,16 +69,14 @@ function backupCodesDescription(remaining: number | undefined, legacy: boolean):
 
 const RESYNC_URL = import.meta.env.VITE_RESYNC_URL || "https://www.ivpn.net/en/account/";
 
-const PreferencesSection = ({ account }: PreferencesSectionProps): JSX.Element => {
-    // Local account state to allow refresh post-verification
-    const [currentAccount, setCurrentAccount] = useState<ModelAccount | null>(account);
+const PreferencesSection = (): JSX.Element => {
+    // Null while the account has not loaded; the page then shows no account values and disables account actions.
+    const account = useAppStore(s => s.account);
     const setAccount = useAppStore(s => s.setAccount);
     const { isCutOff, isRetired } = useSubscriptionGuard();
+    const accountMissing = account === null;
 
-    // State for error reports consent
-    const [errorReportsConsent, setErrorReportsConsent] = useState(
-        account?.error_reports_consent ? true : false
-    );
+    const errorReportsConsent = !!account?.error_reports_consent;
     const [updatingConsent, setUpdatingConsent] = useState(false);
     const [showUpdatePassword, setShowUpdatePassword] = useState(false);
     const [showDeleteSessions, setShowDeleteSessions] = useState(false);
@@ -95,29 +89,33 @@ const PreferencesSection = ({ account }: PreferencesSectionProps): JSX.Element =
     const totpStatus = useAppStore(s => s.account?.mfa?.totp);
     const [showVerifyEmail, setShowVerifyEmail] = useState(false);
     const [showChangeEmail, setShowChangeEmail] = useState(false);
-    const isEmailVerified = currentAccount?.email_verified;
+    const isEmailVerified = account?.email_verified;
     const location = useLocation();
     // --- highlightVerify state ---
     const [highlightVerify, setHighlightVerify] = useState(
-        !isEmailVerified && new URLSearchParams(location.search).get('highlight') === 'verify'
+        new URLSearchParams(location.search).get('highlight') === 'verify'
     );
 
-    // Add local state for 2FA enabled status
-    const [is2FAEnabled, setIs2FAEnabled] = useState(currentAccount?.mfa?.totp?.enabled);
+    const is2FAEnabled = !!account?.mfa?.totp?.enabled;
 
-    // Handler to update 2FA state after enabling/disabling
-    const handle2FAChanged = async (enabled: boolean) => {
-        // Optionally, fetch updated account data from backend for full sync
+    // Stores the account as the server now has it; when that read fails, applies the known change locally.
+    const refreshAccount = async (fallback: (current: ModelAccount) => ModelAccount) => {
+        const epoch = useAppStore.getState().authEpoch;
+        let refreshed: ModelAccount | null = null;
         try {
-            const accountData = await api.Client.accountsApi.apiV1AccountsCurrentGet();
-            setCurrentAccount(accountData.data);
-            setIs2FAEnabled(accountData.data.mfa?.totp?.enabled);
-            // Update global store as well
-            setAccount(accountData.data);
+            refreshed = (await api.Client.accountsApi.apiV1AccountsCurrentGet()).data;
         } catch {
-            // fallback to local state update if fetch fails
-            setIs2FAEnabled(enabled);
+            refreshed = null;
         }
+        // An answer for a session that has since ended is dropped.
+        if (useAppStore.getState().authEpoch !== epoch) return;
+        const current = useAppStore.getState().account;
+        if (refreshed) setAccount(refreshed);
+        else if (current) setAccount(fallback(current));
+    };
+
+    const handle2FAChanged = async (enabled: boolean) => {
+        await refreshAccount((current) => ({ ...current, mfa: { ...current.mfa, totp: { ...current.mfa?.totp, enabled } } }));
         setShowEnable2FA(false);
         setShowDisable2FA(false);
     };
@@ -136,7 +134,8 @@ const PreferencesSection = ({ account }: PreferencesSectionProps): JSX.Element =
                     }
                 ]
             });
-            setErrorReportsConsent(value);
+            const current = useAppStore.getState().account;
+            if (current) setAccount({ ...current, error_reports_consent: value });
             toast.success("Error reports consent updated.");
 
         } catch {
@@ -148,13 +147,13 @@ const PreferencesSection = ({ account }: PreferencesSectionProps): JSX.Element =
 
     // Account info data
     const accountInfo = [
-        { label: "modDNS ID", value: currentAccount?.email || "" },
+        { label: "modDNS ID", value: accountMissing ? "-" : account.email || "" },
         {
             label: "Email status",
-            value: (
+            value: accountMissing ? "-" : (
                 <StatusBadge
-                    intent={currentAccount?.email_verified ? 'success' : 'error'}
-                    text={currentAccount?.email_verified ? 'Verified' : 'Not verified'}
+                    intent={account.email_verified ? 'success' : 'error'}
+                    text={account.email_verified ? 'Verified' : 'Not verified'}
                     size="sm"
                     data-testid="email-status-badge"
                 />
@@ -162,8 +161,8 @@ const PreferencesSection = ({ account }: PreferencesSectionProps): JSX.Element =
         },
         {
             label: "2FA",
-            value: is2FAEnabled ? "Enabled" : "Disabled",
-            icon: is2FAEnabled
+            value: accountMissing ? "-" : is2FAEnabled ? "Enabled" : "Disabled",
+            icon: accountMissing ? undefined : is2FAEnabled
                 ? <ShieldCheck className="w-4 h-4 text-[var(--tailwind-colors-rdns-600)]" />
                 : <ShieldX className="w-4 h-4 text-[var(--tailwind-colors-red-600)]" />,
         },
@@ -336,7 +335,9 @@ const PreferencesSection = ({ account }: PreferencesSectionProps): JSX.Element =
                                             item.name === "2FA" ? (
                                                 <ToggleGroup
                                                     options={item.toggleOptions}
-                                                    value={is2FAEnabled ? "enable" : "disable"}
+                                                    value={accountMissing ? "" : is2FAEnabled ? "enable" : "disable"}
+                                                    ariaLabel={item.name}
+                                                    disabled={accountMissing}
                                                     onChange={(val: string) => {
                                                         if (val === "enable" && !is2FAEnabled) setShowEnable2FA(true);
                                                         if (val === "disable" && is2FAEnabled) setShowDisable2FA(true);
@@ -347,7 +348,9 @@ const PreferencesSection = ({ account }: PreferencesSectionProps): JSX.Element =
                                             ) : item.name === "Error reports" ? (
                                                 <ToggleGroup
                                                     options={item.toggleOptions}
-                                                    value={errorReportsConsent ? "enable" : "disable"}
+                                                    value={accountMissing ? "" : errorReportsConsent ? "enable" : "disable"}
+                                                    ariaLabel={item.name}
+                                                    disabled={accountMissing}
                                                     onChange={(val: string) => !updatingConsent && handleErrorReportsConsentChange(val === "enable")}
                                                     variant="outline"
                                                     className="rounded p-0.5"
@@ -365,9 +368,9 @@ const PreferencesSection = ({ account }: PreferencesSectionProps): JSX.Element =
                                             // Action items
                                             item.name === "Email verification" && item.action === "Verify email" ? (
                                                 <Button
-                                                    className={`h-auto min-h-11 lg:min-h-0 bg-[var(--tailwind-colors-rdns-600)] hover:bg-[var(--tailwind-colors-slate-800)] text-[var(--tailwind-colors-slate-800)] hover:text-[var(--tailwind-colors-rdns-600)] w-full sm:w-auto ${highlightVerify ? 'animate-pulse ring-2 ring-[var(--tailwind-colors-amber-400)]' : ''}`}
+                                                    className={`h-auto min-h-11 lg:min-h-0 bg-[var(--tailwind-colors-rdns-600)] hover:bg-[var(--tailwind-colors-slate-800)] text-[var(--tailwind-colors-slate-800)] hover:text-[var(--tailwind-colors-rdns-600)] w-full sm:w-auto ${highlightVerify && !accountMissing && !isEmailVerified ? 'animate-pulse ring-2 ring-[var(--tailwind-colors-amber-400)]' : ''}`}
                                                     onClick={() => setShowVerifyEmail(true)}
-                                                    disabled={isEmailVerified}
+                                                    disabled={accountMissing || isEmailVerified}
                                                 >
                                                     <span className="text-sm break-words">{isEmailVerified ? 'Verified' : 'Verify email'}</span>
                                                 </Button>
@@ -375,6 +378,7 @@ const PreferencesSection = ({ account }: PreferencesSectionProps): JSX.Element =
                                                 <Button
                                                     className="h-auto min-h-11 lg:min-h-0 bg-[var(--tailwind-colors-rdns-600)] hover:bg-[var(--tailwind-colors-slate-800)] text-[var(--tailwind-colors-slate-800)] hover:text-[var(--tailwind-colors-rdns-600)] w-full sm:w-auto"
                                                     onClick={() => setShowChangeEmail(true)}
+                                                    disabled={accountMissing}
                                                 >
                                                     <span className="text-sm break-words">Change email</span>
                                                 </Button>
@@ -383,6 +387,7 @@ const PreferencesSection = ({ account }: PreferencesSectionProps): JSX.Element =
                                                     <Button
                                                         className="h-auto min-h-11 lg:min-h-0 bg-[var(--tailwind-colors-rdns-600)] hover:bg-[var(--tailwind-colors-slate-800)] text-[var(--tailwind-colors-slate-800)] hover:text-[var(--tailwind-colors-rdns-600)] w-full sm:w-auto"
                                                         onClick={() => setShowUpdatePassword(true)}
+                                                        disabled={accountMissing}
                                                     >
                                                         {item.actionIcon}
                                                         <span className="text-sm break-words text-left sm:text-center">{item.action}</span>
@@ -452,6 +457,7 @@ const PreferencesSection = ({ account }: PreferencesSectionProps): JSX.Element =
                                     <Button
                                         className="h-auto min-h-11 lg:min-h-0 flex items-center justify-center px-2 py-1.5 bg-[var(--tailwind-colors-red-600)] rounded-[var(--primitives-radius-radius-md)] gap-1 hover:bg-[var(--tailwind-colors-red-400)] w-full sm:w-auto"
                                         onClick={() => setShowDeleteAccount(true)}
+                                        disabled={accountMissing}
                                     >
                                         <TrashIcon className="w-4 h-4 text-white" />
                                         <span className="text-sm text-white">Delete account</span>
@@ -482,39 +488,21 @@ const PreferencesSection = ({ account }: PreferencesSectionProps): JSX.Element =
                 <VerifyEmailDialog
                     open={showVerifyEmail}
                     onOpenChange={setShowVerifyEmail}
-                    email={currentAccount?.email || ""}
+                    email={account?.email || ""}
                     onVerified={() => {
-                        // Re-fetch account to update UI (badge, banner, button)
-                        (async () => {
-                            try {
-                                const refreshed = await api.Client.accountsApi.apiV1AccountsCurrentGet();
-                                setCurrentAccount(refreshed.data);
-                                // Update global store as well
-                                setAccount(refreshed.data);
-                            } finally {
-                                setShowVerifyEmail(false);
-                            }
-                        })();
+                        void refreshAccount((current) => ({ ...current, email_verified: true }))
+                            .finally(() => setShowVerifyEmail(false));
                     }}
                 />
                 <ChangeEmailDialog
                     open={showChangeEmail}
                     onOpenChange={setShowChangeEmail}
-                    account={currentAccount}
+                    account={account}
                     onChanged={() => {
-                        // After successful email change we already updated global store; refresh local copy
-                        (async () => {
-                            try {
-                                const refreshed = await api.Client.accountsApi.apiV1AccountsCurrentGet();
-                                setCurrentAccount(refreshed.data);
-                                // Update global store as well
-                                setAccount(refreshed.data);
-                            } finally {
-                                setShowChangeEmail(false);
-                                setShowVerifyEmail(false); // ensure verify dialog closed if open
-                                setHighlightVerify(true); // highlight Verify button after email change
-                            }
-                        })();
+                        // The dialog has already stored the changed account.
+                        setShowChangeEmail(false);
+                        setShowVerifyEmail(false);
+                        setHighlightVerify(true);
                     }}
                 />
             </div>

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { MemoryRouter, RouterProvider, createMemoryRouter, useLocation } from 'react-router-dom';
 import AccountSubscription from '@/components/AccountSubscription';
 import api from '@/api/api';
+import { useAppStore } from '@/store/general';
 
 vi.mock('sonner', () => ({
     toast: { success: vi.fn(), error: vi.fn() },
@@ -148,5 +149,97 @@ describe('AccountSubscription resync link', () => {
         await waitFor(() => expect(subGetMock).toHaveBeenCalled());
         expect(rotateMock).toHaveBeenCalledTimes(1);
         expect(subUpdateMock).toHaveBeenCalledTimes(1);
+    });
+});
+
+// specRef: api-endpoint-behaviour G28
+describe('AccountSubscription load', () => {
+    const notFound = { response: { status: 404 } };
+    const unavailable = { response: { status: 503 } };
+    // One failed read is repeated once after a 1 s pause before the failure is reported.
+    const failTwice = () => subGetMock.mockRejectedValueOnce(unavailable).mockRejectedValueOnce(unavailable);
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        cleanup();
+        useAppStore.getState().resetAccountState();
+    });
+
+    it('keeps the card on screen with a placeholder while the subscription loads', () => {
+        subGetMock.mockReturnValue(new Promise(() => undefined));
+        renderAt('/account-preferences');
+        expect(screen.getByTestId('subscription-card')).toBeInTheDocument();
+        expect(screen.queryByTestId('subscription-load-error')).toBeNull();
+    });
+
+    it('reports a failed load in the card and loads again on its Retry', async () => {
+        failTwice().mockResolvedValueOnce({ data: { status: 'active', active_until: '2027-01-01T00:00:00Z' } });
+        renderAt('/account-preferences');
+
+        const notice = await screen.findByTestId('subscription-load-error', undefined, { timeout: 3000 });
+        expect(notice).toHaveTextContent("We couldn't load your subscription.");
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+        await waitFor(() => expect(screen.getByTestId('subscription-card')).toHaveTextContent('Active'));
+        expect(screen.queryByTestId('subscription-load-error')).toBeNull();
+        expect(subGetMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('loads again when the page Retry is pressed after a failure', async () => {
+        failTwice().mockResolvedValueOnce({ data: { status: 'active' } });
+        renderAt('/account-preferences');
+        await screen.findByTestId('subscription-load-error', undefined, { timeout: 3000 });
+
+        act(() => { useAppStore.getState().requestRetry(); });
+
+        await waitFor(() => expect(screen.getByTestId('subscription-card')).toHaveTextContent('Active'));
+        expect(subGetMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not load again on the page Retry when it loaded fine', async () => {
+        subGetMock.mockResolvedValue({ data: { status: 'active' } });
+        renderAt('/account-preferences');
+        await waitFor(() => expect(screen.getByTestId('subscription-card')).toHaveTextContent('Active'));
+
+        act(() => { useAppStore.getState().requestRetry(); });
+
+        expect(subGetMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the latest load when an earlier one finishes after it', async () => {
+        let finishFirst: (value: unknown) => void = () => undefined;
+        subGetMock
+            .mockReturnValueOnce(new Promise((resolve) => { finishFirst = resolve; }))
+            .mockResolvedValueOnce({ data: { status: 'active' } });
+        // StrictMode runs the mount effect twice, so two loads overlap.
+        renderAt('/account-preferences', true);
+        await waitFor(() => expect(screen.getByTestId('subscription-card')).toHaveTextContent('Active'));
+
+        await act(async () => { finishFirst({ data: { status: 'inactive' } }); });
+
+        expect(screen.getByTestId('subscription-card')).toHaveTextContent('Active');
+        expect(subGetMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows no card and no error for an account without a subscription', async () => {
+        subGetMock.mockRejectedValue(notFound);
+        renderAt('/account-preferences');
+
+        await waitFor(() => expect(screen.queryByTestId('subscription-card')).toBeNull());
+        expect(screen.queryByTestId('subscription-load-error')).toBeNull();
+        expect(subGetMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports a failed reload after a sync next to the subscription already shown', async () => {
+        // The sync requests take a round trip, so the first load has finished by then.
+        rotateMock.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve({}), 50)));
+        subUpdateMock.mockResolvedValue({});
+        subGetMock.mockResolvedValueOnce({ data: { status: 'active', active_until: '2027-01-01T00:00:00Z' } });
+        failTwice();
+        renderAt(`/account-preferences?sessionid=${sessionId(90)}`);
+
+        const notice = await screen.findByTestId('subscription-load-error', undefined, { timeout: 3000 });
+        expect(notice).toHaveTextContent("We couldn't load your subscription.");
+        expect(screen.getByTestId('subscription-card')).toHaveTextContent('Active');
     });
 });

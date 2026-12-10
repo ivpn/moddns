@@ -111,6 +111,9 @@ export async function registerMocks(page: Page, opts: RegisterMocksOptions = {})
     if (r.request().method() === 'GET') {
       if (authenticated) {
         const url = r.request().url();
+        if (/\/api\/v1\/accounts\/current(\/?|\?.*)$/i.test(url)) {
+          return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(account) });
+        }
         if (/\/api\/v1\/profiles/i.test(url)) {
           return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(profiles) });
         }

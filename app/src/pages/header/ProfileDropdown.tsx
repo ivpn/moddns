@@ -8,6 +8,8 @@ import { Check, Plus, Settings } from "lucide-react";
 import api from "@/api/api";
 import { toast } from "sonner";
 import { useSubscriptionGuard } from "@/hooks/useSubscriptionGuard";
+import { useAppStore } from "@/store/general";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface ProfileDropdownProps {
     profiles: ModelProfile[];
@@ -25,6 +27,16 @@ export default function ProfileDropdown({
     className = "",
 }: ProfileDropdownProps) {
     const { isRestricted } = useSubscriptionGuard();
+    const profilesLoadFailed = useAppStore((s) => s.profilesLoadFailed);
+    const profilesLoading = useAppStore((s) => s.profilesLoading > 0);
+    const emptyLabel = profiles.length > 0 ? "Select profile"
+        : profilesLoadFailed ? "Profiles unavailable"
+        : profilesLoading ? (
+            <span data-testid="profiles-loading" className="flex items-center">
+                <Skeleton aria-hidden className="h-4 w-24" />
+                <span className="sr-only">Loading profiles</span>
+            </span>
+        ) : "Select profile";
     const [showCreateDialog, setShowCreateDialog] = useState(false);
     const [showEditDialog, setShowEditDialog] = useState(false);
     const [editProfile, setEditProfile] = useState<ModelProfile | null>(null);
@@ -98,9 +110,9 @@ export default function ProfileDropdown({
                 }}
             >
                 <SelectTrigger className="text-[var(--tailwind-colors-slate-50)] border-[var(--tailwind-colors-slate-600)] hover:bg-muted">
-                    <SelectValue placeholder="Select profile">
+                    <SelectValue placeholder={emptyLabel}>
                         {(() => {
-                            if (!currentProfile?.name) return "Select profile";
+                            if (!currentProfile?.name) return emptyLabel;
                             const name = currentProfile.name;
                             const { display, truncated } = truncate(name);
                             return truncated ? (
