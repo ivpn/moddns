@@ -72,3 +72,25 @@ func TestServiceDeleteAccount_PropagatesSessionDeleteError(t *testing.T) {
 	err := svc.DeleteAccount(ctx, accountID, req)
 	require.ErrorIs(t, err, ErrDeleteSession)
 }
+
+// Signing out other sessions at login removes outstanding reauth tokens first and keeps
+// every session when that fails. specRef: api-endpoint-behaviour.md A1, A5
+func TestServiceEndOtherSessions(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	accountID := "507f1f77bcf86cd799439011"
+
+	store := mocks.NewDb(t)
+	svc := &Service{Store: store}
+	store.On("ClearReauthTokens", ctx, accountID).Return(nil).Twice()
+	store.On("DeleteSessionsByAccountID", ctx, accountID).Return(nil).Once()
+	store.On("DeleteSessionsByAccountIDExceptCurrent", ctx, accountID, "keep").Return(nil).Once()
+	require.NoError(t, svc.EndOtherSessions(ctx, accountID, ""))
+	require.NoError(t, svc.EndOtherSessions(ctx, accountID, "keep"))
+
+	failing := mocks.NewDb(t)
+	writeErr := errors.New("write failed")
+	failing.On("ClearReauthTokens", ctx, accountID).Return(writeErr).Once()
+	require.ErrorIs(t, (&Service{Store: failing}).EndOtherSessions(ctx, accountID, ""), writeErr)
+	failing.AssertNotCalled(t, "DeleteSessionsByAccountID", mock.Anything, mock.Anything)
+}

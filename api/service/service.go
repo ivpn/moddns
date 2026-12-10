@@ -69,9 +69,6 @@ func New(cfg config.Config, store db.Db, cache cache.Cache, idGen idgen.Generato
 	httpClient := webhookClient.New(*cfg.API)
 	subSrv := subscription.NewSubscriptionService(store, store, cache, *cfg.Service, *cfg.API, *httpClient)
 	accSrv := account.NewAccountService(*cfg.Service, store, profSrv, statsSrv, subSrv, store, cache, mailer, idGen, apiValidator.Validator, *httpClient)
-	// AccountService satisfies reauth.MfaVerifier via its MfaCheck method.
-	// Wired post-construction because profSrv is built before accSrv.
-	profSrv.SetMfaVerifier(accSrv)
 	geo := geoip.New(geoip.Config{ASNFile: cfg.Service.GeoIPASNFile, CountryFile: cfg.Service.GeoIPCountryFile, ReloadEvery: cfg.Service.GeoIPReloadEvery})
 	geo.Start(context.Background())
 	profSrv.SetClientEnricher(geo)
@@ -105,6 +102,8 @@ type Servicer interface {
 	CredentialServicer
 	dnsstamp.DNSStampServicer
 	DeleteOtherSessions(ctx context.Context, accID, currentToken string, req requests.SessionsDeleteRequest) error
+	Logout(ctx context.Context, accID, sessionToken string) error
+	EndOtherSessions(ctx context.Context, accID, keepToken string) error
 }
 
 type CredentialServicer interface {
@@ -121,8 +120,8 @@ type PasskeyServicer interface {
 	FinishLogin(ctx context.Context, token string, httpReq *http.Request, saveSession bool) (*model.Account, string, string, error)
 	GetPasskeys(ctx context.Context, account *model.Account) ([]model.Credential, error)
 	// DeletePasskey(ctx context.Context, account *model.Account, credentialID []byte) error
-	BeginReauth(ctx context.Context, purpose, accountID string) (*webauthn.CredentialAssertion, string, error)
-	FinishReauth(ctx context.Context, accountID, token string, httpReq *http.Request) (*model.Token, error)
+	BeginReauth(ctx context.Context, purpose, accountID, sessionToken string) (*webauthn.CredentialAssertion, string, error)
+	FinishReauth(ctx context.Context, accountID, sessionToken, token string, httpReq *http.Request) (*model.Token, error)
 }
 
 type SessionServicer interface {
@@ -136,7 +135,8 @@ type SessionServicer interface {
 
 type AccountServicer interface {
 	GetAccount(ctx context.Context, accountId string) (*model.Account, error)
-	UpdateAccount(ctx context.Context, accountId string, updates []model.AccountUpdate, mfa *model.MfaData) error
+	UpdateAccount(ctx context.Context, accountId string, updates []model.AccountUpdate) error
+	Reauthenticate(ctx context.Context, accountId string, req requests.ReauthRequest) (*model.Token, error)
 	DeleteAccount(ctx context.Context, accountId string, req requests.AccountDeletionRequest) error
 	PurgeAccountData(ctx context.Context, accountId string) error
 	GenerateDeletionCode(ctx context.Context, accountId string) (*responses.DeletionCodeResponse, error)
@@ -193,8 +193,8 @@ type ProfileServicer interface {
 	DisableServices(ctx context.Context, accountId, profileId string, serviceIds []string) error
 
 	// Export / Import
-	Export(ctx context.Context, accountId, scope string, profileIds []string, currentPassword, reauthToken *string, mfa *model.MfaData) (*model.ExportEnvelope, error)
-	Import(ctx context.Context, accountId, mode string, payload *model.ExportEnvelope, currentPassword, reauthToken *string, mfa *model.MfaData) (*profile.ImportResult, error)
+	Export(ctx context.Context, accountId, scope string, profileIds []string, reauthToken *string) (*model.ExportEnvelope, error)
+	Import(ctx context.Context, accountId, mode string, payload *model.ExportEnvelope, reauthToken *string) (*profile.ImportResult, error)
 }
 
 // QueryLogsServicer defines the interface for managing query logs

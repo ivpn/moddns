@@ -7,7 +7,7 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { ClipboardIcon, CheckIcon, Loader2 } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import QRCode from "react-qr-code";
 import { toast } from "sonner";
 import api from "@/api/api";
@@ -41,9 +41,12 @@ export default function TwoFactorAuthDialog({ open, onOpenChange, onEnabled }: T
     const [backupCodesConfirmed, setBackupCodesConfirmed] = useState(false);
     const account = useAppStore(s => s.account);
     const setAccount = useAppStore(s => s.setAccount);
-    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed } = useIdentityVerification();
+    const { verification, onChange: onVerificationChange, passkeyResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
+    // Counts openings and closings: a response from an earlier opening must not bring its secrets back.
+    const generation = useRef(0);
 
     useEffect(() => {
+        generation.current += 1;
         if (open) {
             setVisible(true);
             setSecret("");
@@ -64,17 +67,18 @@ export default function TwoFactorAuthDialog({ open, onOpenChange, onEnabled }: T
     const startSetup = async () => {
         if (!verification || loading) return;
         setLoading(true);
+        const started = generation.current;
         try {
             const res = await api.Client.accountsApi.apiV1AccountsMfaTotpEnablePost({
-                current_password: verification.currentPassword,
-                reauth_token: verification.reauthToken,
+                reauth_token: await reauthToken('totp_enable'),
             });
+            if (generation.current !== started) return;
             setSecret(res.data.secret || "");
             setUri(res.data.uri || "");
         } catch (e: unknown) {
-            requestFailed();
+            requestFailed(e);
             const axiosErr = e as { response?: { data?: { error?: string } } };
-            toast.error(axiosErr?.response?.data?.error || "Failed to fetch 2FA setup data.");
+            toast.error(totpErrorMessage(axiosErr?.response?.data?.error, "Failed to fetch 2FA setup data."));
         } finally {
             setLoading(false);
         }
@@ -93,9 +97,11 @@ export default function TwoFactorAuthDialog({ open, onOpenChange, onEnabled }: T
 
     const handleEnable2FA = async () => {
         setEnabling(true);
+        const started = generation.current;
         try {
             const body = { otp } as unknown as { otp: string };
             const response = await api.Client.accountsApi.apiV1AccountsMfaTotpEnableConfirmPost(body);
+            if (generation.current !== started) return;
             setBackupCodes(response.data.backup_codes || []);
             setOtp(""); // Clear OTP after successful confirmation
             toast.success("2FA enabled successfully.");
@@ -139,8 +145,8 @@ export default function TwoFactorAuthDialog({ open, onOpenChange, onEnabled }: T
         <Dialog
             open={visible}
             onOpenChange={openVal => {
-                // Prevent closing by outside click if backup codes are shown and not confirmed
-                if (backupCodes && !backupCodesConfirmed && openVal === false) return;
+                // Stays open while 2FA is being turned on and until the backup codes are confirmed
+                if ((enabling || (backupCodes && !backupCodesConfirmed)) && openVal === false) return;
                 onOpenChange(openVal);
             }}
             // Prevent closing with Escape key if backup codes are shown and not confirmed
@@ -156,10 +162,16 @@ export default function TwoFactorAuthDialog({ open, onOpenChange, onEnabled }: T
                 `}
                 // Prevent closing by clicking outside or pressing Escape
                 onInteractOutside={e => {
-                    if (backupCodes && !backupCodesConfirmed) e.preventDefault();
+                    if (enabling || (backupCodes && !backupCodesConfirmed)) e.preventDefault();
                 }}
                 onEscapeKeyDown={e => {
-                    if (backupCodes && !backupCodesConfirmed) e.preventDefault();
+                    if (enabling || (backupCodes && !backupCodesConfirmed)) e.preventDefault();
+                }}
+                // Fires once the exit animation has finished, so the content stays on screen while it runs.
+                onCloseAutoFocus={() => {
+                    setSecret("");
+                    setUri("");
+                    setBackupCodes(null);
                 }}
             >
                 <DialogHeader className="p-4 sm:p-6 pb-0 sm:pb-0">

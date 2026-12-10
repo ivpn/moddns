@@ -321,6 +321,27 @@ def test_passkey_reauth_issues_a_token_for_each_purpose(passkey_user: PasskeyUse
     assert abs(expires_at - (datetime.now(timezone.utc) + timedelta(minutes=5))) < timedelta(seconds=30)
 
 
+def test_successful_reauths_are_not_limited_and_unfinished_begins_are(passkey_user: PasskeyUser):
+    """The begin limit (ID_LIMITER_MAX, 5 in this stack) counts unfinished ceremonies per session
+    and purpose: a successful finish clears the count, and a new session starts from zero.
+    tableRef: api-endpoint-behaviour #F5, #F6"""
+    for i in range(7):
+        resp = reauth(passkey_user, "passkey_add")
+        assert resp.status == 201, f"reauth {i + 1}: {resp.status} {resp.body}"
+
+    for i in range(5):
+        assert reauth_begin(passkey_user.session_cookie, "profile_export").status == 200, f"begin {i + 1}"
+    refused = reauth_begin(passkey_user.session_cookie, "profile_export")
+    assert refused.status == 429, refused.body
+
+    first = passkey_user.session
+    assert login(passkey_user).status == 201
+    try:
+        assert reauth_begin(passkey_user.session_cookie, "profile_export").status == 200, "another session is not limited"
+    finally:
+        passkey_user.session = first
+
+
 def test_reauth_with_a_sign_count_that_does_not_increase_is_refused_with_400(passkey_user: PasskeyUser):
     """W3C WebAuthn L3 §6.1.1. tableRef: api-endpoint-behaviour #F13"""
     assert login(passkey_user, sign_count=10).status == 201
@@ -408,6 +429,21 @@ def test_add_passkey_with_the_current_password():
 
         assert stored_credential(credential_id)["account_id"] is not None
         assert login(user, credential_id).status == 201
+    finally:
+        delete_account(cookie, password, account_id=account.id)
+
+
+def test_passkey_issues_no_password_set_token_to_an_account_with_a_password():
+    """Changing an existing password takes the current password and its 2FA code, not a passkey.
+    tableRef: api-endpoint-behaviour #B3a #F5 #F6"""
+    account, cookie, password, email = create_account()
+    try:
+        user = PasskeyUser(email=email, authenticator=new_authenticator(), session=cookie_value(cookie, AUTH_COOKIE))
+        add_passkey(user, current_password=password)
+        begin = reauth_begin(user.session_cookie, "password_set")
+        assert begin.status == 400, begin.body
+        assert begin.body["error"] == "confirm a password change with the current password"
+        assert reauth(user, "email_change").status == 201, "other purposes are unaffected"
     finally:
         delete_account(cookie, password, account_id=account.id)
 

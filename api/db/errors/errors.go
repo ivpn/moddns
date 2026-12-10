@@ -4,6 +4,7 @@ import "errors"
 
 var (
 	ErrAccountNotFound           = errors.New("account not found")
+	ErrTokenNotFound             = errors.New("token not found")
 	ErrProfileNotFound           = errors.New("profile not found")
 	ErrProfileIdAlreadyExists    = errors.New("profile ID already exists")
 	ErrSubscriptionNotFound      = errors.New("subscription not found")

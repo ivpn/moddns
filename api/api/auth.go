@@ -80,7 +80,7 @@ func (s *APIServer) login() fiber.Handler {
 		}
 
 		if removeSessions {
-			if err := s.Service.DeleteSessionsByAccountID(c.UserContext(), acc.ID.Hex()); err != nil {
+			if err := s.Service.EndOtherSessions(c.UserContext(), acc.ID.Hex(), ""); err != nil {
 				log.Ctx(c.UserContext()).Err(err).Msg("Failed to remove existing sessions")
 				return c.SendStatus(fiber.StatusInternalServerError)
 			}
@@ -137,8 +137,12 @@ func (s *APIServer) logout() fiber.Handler {
 		if !ok || sessionToken == "" {
 			return c.SendStatus(fiber.StatusUnauthorized)
 		}
+		accountID, ok := c.Locals(auth.ACCOUNT_ID).(string)
+		if !ok || accountID == "" {
+			return c.SendStatus(fiber.StatusUnauthorized)
+		}
 
-		if err := s.Service.DeleteSession(c.UserContext(), sessionToken); err != nil {
+		if err := s.Service.Logout(c.UserContext(), accountID, sessionToken); err != nil {
 			return HandleError(c, err, ErrDeleteSession.Error())
 		}
 

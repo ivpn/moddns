@@ -21,7 +21,7 @@ import moddns.api_client as client
 import moddns.configuration as api_config
 from pymongo import MongoClient
 
-from libs.accounts import create_temp_subscription, random_email
+from libs.accounts import create_temp_subscription, password_reauth_token, random_email
 from libs.settings import get_settings
 from libs.webauthn_authenticator import SoftAuthenticator
 
@@ -183,17 +183,21 @@ def login_begin(email: str) -> Response:
         return call(a.api_v1_webauthn_login_begin_post_without_preload_content, body={"email": email})
 
 
-def login_finish(temp: Optional[str], assertion: dict) -> Response:
+def login_finish(temp: Optional[str], assertion: dict, *, remove_sessions: bool = False) -> Response:
     with auth_api(cookie_header(**{TEMP_COOKIE: temp})) as a:
+        if remove_sessions:
+            a.api_client.default_headers["x-sessions-remove"] = "true"
         return call(a.api_v1_webauthn_login_finish_post_without_preload_content, body=assertion)
 
 
-def login(user: PasskeyUser, credential_id: Optional[bytes] = None, *, sign_count: Optional[int] = None) -> Response:
-    """Sign in with a passkey; on success the session is kept on ``user``."""
+def login(user: PasskeyUser, credential_id: Optional[bytes] = None, *, sign_count: Optional[int] = None,
+          remove_sessions: bool = False) -> Response:
+    """Sign in with a passkey; on success the session is kept on ``user``. ``remove_sessions``
+    signs out every other session of the account (``x-sessions-remove``)."""
     begin = login_begin(user.email)
     assert begin.status == 200, f"login/begin: {begin.status} {begin.body}"
     assertion = user.authenticator.get(begin.body, credential_id or user.credential_id, sign_count=sign_count)
-    finish = login_finish(begin.cookie(TEMP_COOKIE), assertion)
+    finish = login_finish(begin.cookie(TEMP_COOKIE), assertion, remove_sessions=remove_sessions)
     if finish.status == 201:
         user.session = finish.cookie(AUTH_COOKIE)
     return finish
@@ -231,7 +235,10 @@ def reauth_token(user: PasskeyUser, purpose: str) -> str:
 # ----------------------------------------------------------------------
 def add_passkey_begin(session_cookie: str, *, reauth_token: Optional[str] = None,
                       current_password: Optional[str] = None) -> Response:
-    body = {k: v for k, v in {"reauth_token": reauth_token, "current_password": current_password}.items() if v}
+    """A ``current_password`` is exchanged for a passkey_add token first."""
+    if current_password:
+        reauth_token = password_reauth_token(session_cookie, current_password, "passkey_add")
+    body = {"reauth_token": reauth_token} if reauth_token else {}
     with auth_api(session_cookie) as a:
         return call(a.api_v1_webauthn_passkey_add_begin_post_without_preload_content, body=body)
 

@@ -106,6 +106,75 @@ func (_c *Db_AddProfileToAccount_Call) RunAndReturn(run func(ctx context.Context
 	return _c
 }
 
+// AddReauthToken provides a mock function for the type Db
+func (_mock *Db) AddReauthToken(ctx context.Context, accountId string, token model.Token, now time.Time) error {
+	ret := _mock.Called(ctx, accountId, token, now)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AddReauthToken")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, model.Token, time.Time) error); ok {
+		r0 = returnFunc(ctx, accountId, token, now)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// Db_AddReauthToken_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AddReauthToken'
+type Db_AddReauthToken_Call struct {
+	*mock.Call
+}
+
+// AddReauthToken is a helper method to define mock.On call
+//   - ctx context.Context
+//   - accountId string
+//   - token model.Token
+//   - now time.Time
+func (_e *Db_Expecter) AddReauthToken(ctx interface{}, accountId interface{}, token interface{}, now interface{}) *Db_AddReauthToken_Call {
+	return &Db_AddReauthToken_Call{Call: _e.mock.On("AddReauthToken", ctx, accountId, token, now)}
+}
+
+func (_c *Db_AddReauthToken_Call) Run(run func(ctx context.Context, accountId string, token model.Token, now time.Time)) *Db_AddReauthToken_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 model.Token
+		if args[2] != nil {
+			arg2 = args[2].(model.Token)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *Db_AddReauthToken_Call) Return(err error) *Db_AddReauthToken_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *Db_AddReauthToken_Call) RunAndReturn(run func(ctx context.Context, accountId string, token model.Token, now time.Time) error) *Db_AddReauthToken_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ClearLegacyType provides a mock function for the type Db
 func (_mock *Db) ClearLegacyType(ctx context.Context, accountId string) error {
 	ret := _mock.Called(ctx, accountId)
@@ -159,6 +228,63 @@ func (_c *Db_ClearLegacyType_Call) Return(err error) *Db_ClearLegacyType_Call {
 }
 
 func (_c *Db_ClearLegacyType_Call) RunAndReturn(run func(ctx context.Context, accountId string) error) *Db_ClearLegacyType_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ClearReauthTokens provides a mock function for the type Db
+func (_mock *Db) ClearReauthTokens(ctx context.Context, accountId string) error {
+	ret := _mock.Called(ctx, accountId)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ClearReauthTokens")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) error); ok {
+		r0 = returnFunc(ctx, accountId)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// Db_ClearReauthTokens_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ClearReauthTokens'
+type Db_ClearReauthTokens_Call struct {
+	*mock.Call
+}
+
+// ClearReauthTokens is a helper method to define mock.On call
+//   - ctx context.Context
+//   - accountId string
+func (_e *Db_Expecter) ClearReauthTokens(ctx interface{}, accountId interface{}) *Db_ClearReauthTokens_Call {
+	return &Db_ClearReauthTokens_Call{Call: _e.mock.On("ClearReauthTokens", ctx, accountId)}
+}
+
+func (_c *Db_ClearReauthTokens_Call) Run(run func(ctx context.Context, accountId string)) *Db_ClearReauthTokens_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *Db_ClearReauthTokens_Call) Return(err error) *Db_ClearReauthTokens_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *Db_ClearReauthTokens_Call) RunAndReturn(run func(ctx context.Context, accountId string) error) *Db_ClearReauthTokens_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -303,6 +429,81 @@ func (_c *Db_ConsumeLegacyBackupCode_Call) Return(b bool, err error) *Db_Consume
 }
 
 func (_c *Db_ConsumeLegacyBackupCode_Call) RunAndReturn(run func(ctx context.Context, accountId string, backupCode string) (bool, error)) *Db_ConsumeLegacyBackupCode_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ConsumeReauthTokens provides a mock function for the type Db
+func (_mock *Db) ConsumeReauthTokens(ctx context.Context, accountId string, tokenType string, value string, now time.Time) error {
+	ret := _mock.Called(ctx, accountId, tokenType, value, now)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ConsumeReauthTokens")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, time.Time) error); ok {
+		r0 = returnFunc(ctx, accountId, tokenType, value, now)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// Db_ConsumeReauthTokens_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ConsumeReauthTokens'
+type Db_ConsumeReauthTokens_Call struct {
+	*mock.Call
+}
+
+// ConsumeReauthTokens is a helper method to define mock.On call
+//   - ctx context.Context
+//   - accountId string
+//   - tokenType string
+//   - value string
+//   - now time.Time
+func (_e *Db_Expecter) ConsumeReauthTokens(ctx interface{}, accountId interface{}, tokenType interface{}, value interface{}, now interface{}) *Db_ConsumeReauthTokens_Call {
+	return &Db_ConsumeReauthTokens_Call{Call: _e.mock.On("ConsumeReauthTokens", ctx, accountId, tokenType, value, now)}
+}
+
+func (_c *Db_ConsumeReauthTokens_Call) Run(run func(ctx context.Context, accountId string, tokenType string, value string, now time.Time)) *Db_ConsumeReauthTokens_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		var arg4 time.Time
+		if args[4] != nil {
+			arg4 = args[4].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *Db_ConsumeReauthTokens_Call) Return(err error) *Db_ConsumeReauthTokens_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *Db_ConsumeReauthTokens_Call) RunAndReturn(run func(ctx context.Context, accountId string, tokenType string, value string, now time.Time) error) *Db_ConsumeReauthTokens_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -16,6 +16,13 @@ func GetAccountID(c *fiber.Ctx) string {
 	return ""
 }
 
+func GetSessionToken(c *fiber.Ctx) string {
+	if c.Locals(SESSION_TOKEN) != nil {
+		return cast.ToString(c.Locals(SESSION_TOKEN))
+	}
+	return ""
+}
+
 func GetHeaderSessionsRemove(c *fiber.Ctx) bool {
 	remove := c.Get("x-sessions-remove")
 	if remove == "" {
@@ -23,6 +30,9 @@ func GetHeaderSessionsRemove(c *fiber.Ctx) bool {
 	}
 	return cast.ToBool(remove)
 }
+
+// TokenTypeReauthPrefix starts the type of every reauth token.
+const TokenTypeReauthPrefix = "reauth_"
 
 const (
 	TokenTypePasswordReset           string        = "password_reset"                 //nolint:gosec

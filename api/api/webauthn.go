@@ -8,7 +8,6 @@ import (
 	"github.com/ivpn/dns/api/api/requests"
 	"github.com/ivpn/dns/api/api/responses"
 	"github.com/ivpn/dns/api/internal/auth"
-	"github.com/ivpn/dns/api/model"
 	"github.com/ivpn/dns/api/service/passkey"
 	"github.com/rs/zerolog/log"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -202,8 +201,11 @@ func (s *APIServer) finishLogin() fiber.Handler {
 
 		// Check if sessions should be removed
 		if auth.GetHeaderSessionsRemove(c) {
-			// Delete all existing sessions except the newly created one
-			if err := s.Service.DeleteSessionsByAccountIDExceptCurrent(c.UserContext(), account.ID.Hex(), token); err != nil {
+			if err := s.Service.EndOtherSessions(c.UserContext(), account.ID.Hex(), token); err != nil {
+				// The new session is never handed out, so it must not hold a session slot.
+				if err := s.Service.DeleteSession(c.UserContext(), token); err != nil {
+					log.Ctx(c.UserContext()).Err(err).Msg("failed to delete session after removing other sessions failed")
+				}
 				return HandleError(c, err, "Failed to remove existing sessions")
 			}
 		} else {
@@ -239,7 +241,7 @@ func (s *APIServer) finishLogin() fiber.Handler {
 }
 
 // @Summary Add new passkey
-// @Description Add a new passkey to authenticated account. The account owner is verified first with the current password (plus otp when TOTP is enabled) or a passkey reauth token issued for the passkey_add purpose.
+// @Description Add a new passkey to authenticated account. The account owner is verified first with a reauth token issued for the passkey_add purpose.
 // @Tags Authentication
 // @Accept json
 // @Produce json
@@ -267,9 +269,9 @@ func (s *APIServer) beginAddPasskey() fiber.Handler {
 		}
 
 		// Initialize WebAuthn registration ceremony for additional credential
-		options, token, err := s.Service.BeginAddPasskey(c.UserContext(), accountId, req.CurrentPassword, req.ReauthToken, &model.MfaData{OTP: req.OTP})
+		options, token, err := s.Service.BeginAddPasskey(c.UserContext(), accountId, req.ReauthToken)
 		if err != nil {
-			return handleSessionTotpError(c, err, "Failed to begin add passkey")
+			return HandleError(c, err, "Failed to begin add passkey")
 		}
 
 		// Set temporary session cookie
@@ -301,7 +303,9 @@ func (s *APIServer) beginAddPasskey() fiber.Handler {
 func (s *APIServer) beginReauth() fiber.Handler {
 	handler := func(c *fiber.Ctx) error {
 		accountId := auth.GetAccountID(c)
-		if accountId == "" {
+		// The begin limit is counted per session.
+		sessionToken := auth.GetSessionToken(c)
+		if accountId == "" || sessionToken == "" {
 			return HandleError(c, ErrUnauthorized, "unauthorized")
 		}
 
@@ -318,7 +322,7 @@ func (s *APIServer) beginReauth() fiber.Handler {
 			return HandleError(c, ErrValidationFailed, "validation failed", tags...)
 		}
 
-		options, token, err := s.Service.BeginReauth(c.UserContext(), req.Purpose, accountId)
+		options, token, err := s.Service.BeginReauth(c.UserContext(), req.Purpose, accountId, sessionToken)
 		if err != nil {
 			return HandleError(c, err, err.Error())
 		}
@@ -336,13 +340,15 @@ func (s *APIServer) beginReauth() fiber.Handler {
 // @Accept json
 // @Param body body object true "Assertion returned by navigator.credentials.get() (PublicKeyCredential JSON, W3C WebAuthn L3 §5.1)"
 // @Produce json
-// @Success 201 {object} responses.WebAuthnReauthFinishResponse
+// @Success 201 {object} responses.ReauthTokenResponse
 // @Failure 400 {object} ErrResponse
 // @Router /api/v1/webauthn/passkey/reauth/finish [post]
 func (s *APIServer) finishReauth() fiber.Handler {
 	handler := func(c *fiber.Ctx) error {
 		accountId := auth.GetAccountID(c)
-		if accountId == "" {
+		// The begin limit is counted per session.
+		sessionToken := auth.GetSessionToken(c)
+		if accountId == "" || sessionToken == "" {
 			return HandleError(c, ErrUnauthorized, "unauthorized")
 		}
 		tmpToken := c.Cookies(WebAuthnTempCookie)
@@ -353,14 +359,14 @@ func (s *APIServer) finishReauth() fiber.Handler {
 			return HandleError(c, passkey.ErrFinishReauth, err.Error())
 		}
 
-		reauthToken, err := s.Service.FinishReauth(c.UserContext(), accountId, tmpToken, httpReq)
+		reauthToken, err := s.Service.FinishReauth(c.UserContext(), accountId, sessionToken, tmpToken, httpReq)
 		// Finish reauth assertion (authenticates user without creating a session)
 		if err != nil {
 			return HandleError(c, err, "Failed to finish reauth")
 		}
 
 		return c.Status(201).JSON(
-			responses.WebAuthnReauthFinishResponse{
+			responses.ReauthTokenResponse{
 				ReauthToken: reauthToken.Value,
 				ExpiresAt:   reauthToken.ExpiresAt,
 			},
@@ -438,7 +444,7 @@ func (s *APIServer) getPasskeys() fiber.Handler {
 }
 
 // @Summary Delete passkey
-// @Description Delete a specific passkey. The account owner is verified first with the current password (plus otp when TOTP is enabled) or a passkey reauth token issued for the passkey_delete purpose.
+// @Description Delete a specific passkey. The account owner is verified first with a reauth token issued for the passkey_delete purpose.
 // @Tags Authentication
 // @Accept json
 // @Param id path string true "Credential ID"
@@ -482,9 +488,9 @@ func (s *APIServer) deletePasskey() fiber.Handler {
 		}
 
 		// Delete the passkey
-		err = s.Service.DeletePasskeyByID(c.UserContext(), credIDPrimitive, accIDPrimitive, req.CurrentPassword, req.ReauthToken, &model.MfaData{OTP: req.OTP})
+		err = s.Service.DeletePasskeyByID(c.UserContext(), credIDPrimitive, accIDPrimitive, req.ReauthToken)
 		if err != nil {
-			return handleSessionTotpError(c, err, "Failed to delete passkey")
+			return HandleError(c, err, "Failed to delete passkey")
 		}
 
 		return c.SendStatus(204)

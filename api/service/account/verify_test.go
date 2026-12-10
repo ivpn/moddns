@@ -14,6 +14,7 @@ import (
 
 	"github.com/ivpn/dns/api/config"
 	dbErrors "github.com/ivpn/dns/api/db/errors"
+	"github.com/ivpn/dns/api/internal/auth"
 	webhookClient "github.com/ivpn/dns/api/internal/client"
 	"github.com/ivpn/dns/api/mocks"
 	"github.com/ivpn/dns/api/model"
@@ -546,6 +547,33 @@ func (suite *EmailVerificationOTPSuite) TestVerifyPasswordReset() {
 			}
 		})
 	}
+}
+
+// A password reset removes the account's outstanding reauth tokens with the used
+// reset link, in the same write as the new password; other tokens stay.
+// specRef: api-endpoint-behaviour.md C2, B15
+func (suite *EmailVerificationOTPSuite) TestVerifyPasswordResetRemovesReauthTokens() {
+	suite.mockAccountRepo.ExpectedCalls = nil
+	suite.mockCache.ExpectedCalls = nil
+	future := time.Now().Add(time.Hour)
+	otp := model.Token{Type: "email_verification_otp", Value: "keep-me", ExpiresAt: future}
+	acc := &model.Account{
+		ID:            primitive.NewObjectID(),
+		Email:         "user@example.com",
+		EmailVerified: true,
+		Tokens: []model.Token{
+			{Type: auth.TokenTypeReauthAccountDeletion, Value: "deletion", ExpiresAt: future},
+			{Type: "password_reset", Value: "reset-token", ExpiresAt: future},
+			otp,
+			{Type: auth.TokenTypeReauthPasswordSet, Value: "password-set", ExpiresAt: future},
+		},
+	}
+	suite.mockAccountRepo.On("GetAccountByToken", context.Background(), "reset-token", "password_reset").Return(acc, nil)
+	suite.mockAccountRepo.On("UpdateAccount", context.Background(), mock.MatchedBy(func(a *model.Account) bool {
+		return a.Password != nil && len(a.Tokens) == 1 && a.Tokens[0] == otp
+	})).Return(acc, nil).Once()
+
+	suite.NoError(suite.service.VerifyPasswordReset(context.Background(), "reset-token", "NewSecurePass123!", &model.MfaData{}))
 }
 
 func TestEmailVerificationOTPSuite(t *testing.T) {

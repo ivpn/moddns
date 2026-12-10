@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 	"go.mongodb.org/mongo-driver/bson/primitive"
-	"golang.org/x/crypto/bcrypt"
 
 	"github.com/ivpn/dns/api/api/requests"
 	"github.com/ivpn/dns/api/config"
@@ -164,6 +163,7 @@ func (suite *WebAuthnAPITestSuite) beginReauthSucceeds(purpose string) {
 	app := fiber.New()
 	app.Post("/", func(c *fiber.Ctx) error {
 		c.Locals(auth.ACCOUNT_ID, accountID.Hex())
+		c.Locals(auth.SESSION_TOKEN, "session-token")
 		return handler(c)
 	})
 
@@ -186,12 +186,33 @@ func (suite *WebAuthnAPITestSuite) beginReauthSucceeds(purpose string) {
 	suite.mockCache.AssertExpectations(suite.T())
 }
 
+// The passkey reauth begin limit is counted per session, so both reauth
+// endpoints refuse a request without one. specRef: F5, F6
+func (suite *WebAuthnAPITestSuite) TestReauthNeedsSession() {
+	server := suite.createServer()
+	for name, handler := range map[string]fiber.Handler{"begin": server.beginReauth(), "finish": server.finishReauth()} {
+		suite.Run(name, func() {
+			app := fiber.New()
+			app.Post("/", func(c *fiber.Ctx) error {
+				c.Locals(auth.ACCOUNT_ID, primitive.NewObjectID().Hex())
+				return handler(c)
+			})
+			req := httptest.NewRequest("POST", "/", bytes.NewReader([]byte(`{"purpose":"email_change"}`)))
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := app.Test(req)
+			suite.Require().NoError(err)
+			suite.Equal(http.StatusUnauthorized, resp.StatusCode)
+		})
+	}
+}
+
 func (suite *WebAuthnAPITestSuite) TestBeginReauthValidationError() {
 	server := suite.createServer()
 	handler := server.beginReauth()
 	app := fiber.New()
 	app.Post("/", func(c *fiber.Ctx) error {
 		c.Locals(auth.ACCOUNT_ID, primitive.NewObjectID().Hex())
+		c.Locals(auth.SESSION_TOKEN, "session-token")
 		return handler(c)
 	})
 
@@ -244,6 +265,7 @@ func (suite *WebAuthnAPITestSuite) TestFinishReauthSessionError() {
 	app := fiber.New()
 	app.Post("/", func(c *fiber.Ctx) error {
 		c.Locals(auth.ACCOUNT_ID, accountID)
+		c.Locals(auth.SESSION_TOKEN, "session-token")
 		return handler(c)
 	})
 
@@ -294,6 +316,7 @@ func (suite *WebAuthnAPITestSuite) TestFinishRejectsStateFromAnotherCeremonyOrAc
 			app := fiber.New()
 			app.Post("/", func(c *fiber.Ctx) error {
 				c.Locals(auth.ACCOUNT_ID, accountID)
+				c.Locals(auth.SESSION_TOKEN, "session-token")
 				return handler(c)
 			})
 
@@ -337,6 +360,7 @@ func (suite *WebAuthnAPITestSuite) TestFinishWithUnknownCeremonyIsRefused() {
 			app := fiber.New()
 			app.Post("/", func(c *fiber.Ctx) error {
 				c.Locals(auth.ACCOUNT_ID, accountID)
+				c.Locals(auth.SESSION_TOKEN, "session-token")
 				return handler(c)
 			})
 
@@ -377,6 +401,7 @@ func (suite *WebAuthnAPITestSuite) TestFinishWithoutCeremonyCookieIsRefused() {
 			app := fiber.New()
 			app.Post("/", func(c *fiber.Ctx) error {
 				c.Locals(auth.ACCOUNT_ID, primitive.NewObjectID().Hex())
+				c.Locals(auth.SESSION_TOKEN, "session-token")
 				return handler(c)
 			})
 
@@ -397,9 +422,7 @@ func (suite *WebAuthnAPITestSuite) TestFinishWithoutCeremonyCookieIsRefused() {
 // specRef: F3
 func (suite *WebAuthnAPITestSuite) TestBeginAddPasskeyRequiresVerification() {
 	accountID := primitive.NewObjectID()
-	hash, err := bcrypt.GenerateFromPassword([]byte("CurrentPass123!"), bcrypt.MinCost)
-	suite.Require().NoError(err)
-	password := string(hash)
+	password := "$2a$10$hash"
 	freshToken := func(tokenType string) model.Token {
 		return model.Token{Type: tokenType, Value: "reauth-token", ExpiresAt: time.Now().Add(time.Minute)}
 	}
@@ -409,12 +432,10 @@ func (suite *WebAuthnAPITestSuite) TestBeginAddPasskeyRequiresVerification() {
 		body     string
 		account  model.Account
 		verified bool
-		mfaCheck bool
 	}{
 		{name: "no verification", body: `{}`, account: model.Account{Password: &password}},
-		{name: "wrong password", body: `{"current_password":"wrong"}`, account: model.Account{Password: &password}, mfaCheck: true},
+		{name: "current password", body: `{"current_password":"CurrentPass123!","otp":"123456"}`, account: model.Account{Password: &password}},
 		{name: "token for another purpose", body: `{"reauth_token":"reauth-token"}`, account: model.Account{Tokens: []model.Token{freshToken(auth.TokenTypeReauthEmailChange)}}},
-		{name: "current password", body: `{"current_password":"CurrentPass123!"}`, account: model.Account{Password: &password}, verified: true, mfaCheck: true},
 		{name: "passkey_add reauth token", body: `{"reauth_token":"reauth-token"}`, account: model.Account{Tokens: []model.Token{freshToken(auth.TokenTypeReauthPasskeyAdd)}}, verified: true},
 	}
 
@@ -428,9 +449,6 @@ func (suite *WebAuthnAPITestSuite) TestBeginAddPasskeyRequiresVerification() {
 
 			suite.mockServ.On("GetAccount", mock.Anything, accountID.Hex()).Return(&acc, nil).Maybe()
 			suite.mockDB.On("GetAccountById", mock.Anything, accountID.Hex()).Return(&acc, nil).Maybe()
-			if tt.mfaCheck {
-				suite.mockServ.On("MfaCheck", mock.Anything, mock.Anything, mock.Anything).Return(nil).Once()
-			}
 			if tt.verified {
 				suite.mockDB.On("UpdateAccount", mock.Anything, mock.Anything).Return(&acc, nil).Maybe()
 				suite.mockDB.On("GetCredentials", mock.Anything, accountID).Return([]model.Credential{}, nil).Once()
@@ -444,6 +462,7 @@ func (suite *WebAuthnAPITestSuite) TestBeginAddPasskeyRequiresVerification() {
 			app := fiber.New()
 			app.Post("/", func(c *fiber.Ctx) error {
 				c.Locals(auth.ACCOUNT_ID, accountID.Hex())
+				c.Locals(auth.SESSION_TOKEN, "session-token")
 				return handler(c)
 			})
 			req := httptest.NewRequest("POST", "/", bytes.NewReader([]byte(tt.body)))
@@ -465,13 +484,12 @@ func (suite *WebAuthnAPITestSuite) TestBeginAddPasskeyRequiresVerification() {
 	}
 }
 
-// specRef: F8
+// Removing a passkey takes a passkey_delete reauth token and removes every reauth
+// token of the account with it. specRef: F8
 func (suite *WebAuthnAPITestSuite) TestDeletePasskeyRequiresVerification() {
 	accountID := primitive.NewObjectID()
 	credentialID := primitive.NewObjectID()
-	hash, err := bcrypt.GenerateFromPassword([]byte("CurrentPass123!"), bcrypt.MinCost)
-	suite.Require().NoError(err)
-	password := string(hash)
+	password := "$2a$10$hash"
 	freshToken := func(tokenType string) model.Token {
 		return model.Token{Type: tokenType, Value: "reauth-token", ExpiresAt: time.Now().Add(time.Minute)}
 	}
@@ -481,12 +499,10 @@ func (suite *WebAuthnAPITestSuite) TestDeletePasskeyRequiresVerification() {
 		body     string
 		account  model.Account
 		verified bool
-		mfaCheck bool
 	}{
 		{name: "no verification", body: `{}`, account: model.Account{Password: &password}},
-		{name: "wrong password", body: `{"current_password":"wrong"}`, account: model.Account{Password: &password}, mfaCheck: true},
+		{name: "current password", body: `{"current_password":"CurrentPass123!","otp":"123456"}`, account: model.Account{Password: &password}},
 		{name: "token for another purpose", body: `{"reauth_token":"reauth-token"}`, account: model.Account{Password: &password, Tokens: []model.Token{freshToken(auth.TokenTypeReauthPasskeyAdd)}}},
-		{name: "current password", body: `{"current_password":"CurrentPass123!"}`, account: model.Account{Password: &password}, verified: true, mfaCheck: true},
 		{name: "passkey_delete reauth token", body: `{"reauth_token":"reauth-token"}`, account: model.Account{Password: &password, Tokens: []model.Token{freshToken(auth.TokenTypeReauthPasskeyDelete)}}, verified: true},
 	}
 
@@ -500,11 +516,8 @@ func (suite *WebAuthnAPITestSuite) TestDeletePasskeyRequiresVerification() {
 			suite.mockDB.On("GetCredentialByID", mock.Anything, credentialID).Return(&model.Credential{ID: credentialID, AccountID: accountID}, nil).Maybe()
 			suite.mockDB.On("GetCredentialsCount", mock.Anything, accountID).Return(2, nil).Maybe()
 			suite.mockDB.On("GetAccountById", mock.Anything, accountID.Hex()).Return(&acc, nil).Maybe()
-			if tt.mfaCheck {
-				suite.mockServ.On("MfaCheck", mock.Anything, mock.Anything, mock.Anything).Return(nil).Once()
-			}
 			if tt.verified {
-				suite.mockDB.On("UpdateAccount", mock.Anything, mock.Anything).Return(&acc, nil).Maybe()
+				suite.mockDB.On("ConsumeReauthTokens", mock.Anything, accountID.Hex(), auth.TokenTypeReauthPasskeyDelete, "reauth-token", mock.Anything).Return(nil).Once()
 				suite.mockDB.On("DeleteCredentialByID", mock.Anything, credentialID, accountID).Return(nil).Once()
 			}
 
@@ -512,6 +525,7 @@ func (suite *WebAuthnAPITestSuite) TestDeletePasskeyRequiresVerification() {
 			app := fiber.New()
 			app.Delete("/:id", func(c *fiber.Ctx) error {
 				c.Locals(auth.ACCOUNT_ID, accountID.Hex())
+				c.Locals(auth.SESSION_TOKEN, "session-token")
 				return handler(c)
 			})
 			req := httptest.NewRequest("DELETE", "/"+credentialID.Hex(), bytes.NewReader([]byte(tt.body)))
@@ -521,7 +535,7 @@ func (suite *WebAuthnAPITestSuite) TestDeletePasskeyRequiresVerification() {
 			suite.Require().NoError(err)
 			if tt.verified {
 				suite.Equal(204, resp.StatusCode)
-				suite.Empty(acc.Tokens, "the reauth token is single-use")
+				suite.mockDB.AssertExpectations(suite.T())
 			} else {
 				suite.Equal(400, resp.StatusCode)
 				suite.mockDB.AssertNotCalled(suite.T(), "DeleteCredentialByID", mock.Anything, mock.Anything, mock.Anything)
@@ -547,6 +561,7 @@ func (suite *WebAuthnAPITestSuite) TestDeleteLastPasskeyWithoutPasswordIsRefused
 	app := fiber.New()
 	app.Delete("/:id", func(c *fiber.Ctx) error {
 		c.Locals(auth.ACCOUNT_ID, accountID.Hex())
+		c.Locals(auth.SESSION_TOKEN, "session-token")
 		return handler(c)
 	})
 	req := httptest.NewRequest("DELETE", "/"+credentialID.Hex(), bytes.NewReader([]byte(`{"reauth_token":"reauth-token"}`)))
@@ -580,6 +595,7 @@ func (suite *WebAuthnAPITestSuite) TestGetPasskeysReportsUserVerification() {
 	app := fiber.New()
 	app.Get("/", func(c *fiber.Ctx) error {
 		c.Locals(auth.ACCOUNT_ID, accountID.Hex())
+		c.Locals(auth.SESSION_TOKEN, "session-token")
 		return handler(c)
 	})
 

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ivpn/dns/api/db/errors"
+	"github.com/ivpn/dns/api/internal/auth"
 	"github.com/ivpn/dns/api/internal/validator"
 	"github.com/ivpn/dns/api/model"
 	"github.com/rs/zerolog/log"
@@ -69,6 +70,87 @@ func (r *AccountRepository) UpdateAccount(ctx context.Context, account *model.Ac
 	}
 	log.Ctx(ctx).Info().Int64("modified_count", res.ModifiedCount).Msgf("Account updated")
 	return account, nil
+}
+
+// AddReauthToken implements repository.AccountRepository. The update is an
+// aggregation pipeline, so filtering and appending happen in one atomic write.
+func (r *AccountRepository) AddReauthToken(ctx context.Context, accountId string, token model.Token, now time.Time) error {
+	accId, err := primitive.ObjectIDFromHex(accountId)
+	if err != nil {
+		return err
+	}
+	live := tokensExcept(bson.D{{Key: "$and", Value: bson.A{
+		isReauthToken,
+		bson.D{{Key: "$lte", Value: bson.A{"$$this.expires_at", now}}},
+	}}})
+	update := mongo.Pipeline{{{Key: "$set", Value: bson.D{{Key: "tokens", Value: bson.D{
+		{Key: "$concatArrays", Value: bson.A{live, bson.A{token}}},
+	}}}}}}
+	res, err := r.accountsCollection.UpdateByID(ctx, accId, update)
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return errors.ErrAccountNotFound
+	}
+	return nil
+}
+
+// ClearReauthTokens implements repository.AccountRepository.
+func (r *AccountRepository) ClearReauthTokens(ctx context.Context, accountId string) error {
+	accId, err := primitive.ObjectIDFromHex(accountId)
+	if err != nil {
+		return err
+	}
+	update := mongo.Pipeline{{{Key: "$set", Value: bson.D{{Key: "tokens", Value: tokensExcept(isReauthToken)}}}}}
+	res, err := r.accountsCollection.UpdateByID(ctx, accId, update)
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return errors.ErrAccountNotFound
+	}
+	return nil
+}
+
+// ConsumeReauthTokens implements repository.AccountRepository.
+func (r *AccountRepository) ConsumeReauthTokens(ctx context.Context, accountId, tokenType, value string, now time.Time) error {
+	accId, err := primitive.ObjectIDFromHex(accountId)
+	if err != nil {
+		return err
+	}
+	filter := bson.D{
+		{Key: "_id", Value: accId},
+		{Key: "tokens", Value: bson.D{{Key: "$elemMatch", Value: bson.D{
+			{Key: "type", Value: tokenType},
+			{Key: "value", Value: value},
+			{Key: "expires_at", Value: bson.D{{Key: "$gt", Value: now}}},
+		}}}},
+	}
+	update := mongo.Pipeline{{{Key: "$set", Value: bson.D{{Key: "tokens", Value: tokensExcept(isReauthToken)}}}}}
+	res, err := r.accountsCollection.UpdateOne(ctx, filter, update)
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return errors.ErrTokenNotFound
+	}
+	return nil
+}
+
+// isReauthToken is true for a reauth token as $$this in a pipeline expression.
+var isReauthToken = bson.D{{Key: "$eq", Value: bson.A{
+	bson.D{{Key: "$substrCP", Value: bson.A{"$$this.type", 0, len(auth.TokenTypeReauthPrefix)}}},
+	auth.TokenTypeReauthPrefix,
+}}}
+
+// tokensExcept is a pipeline expression for the account's tokens without those
+// matching cond; a missing or null tokens field counts as empty.
+func tokensExcept(cond bson.D) bson.D {
+	return bson.D{{Key: "$filter", Value: bson.D{
+		{Key: "input", Value: bson.D{{Key: "$ifNull", Value: bson.A{"$tokens", bson.A{}}}}},
+		{Key: "cond", Value: bson.D{{Key: "$not", Value: bson.A{cond}}}},
+	}}}
 }
 
 func (r *AccountRepository) GetAccountById(ctx context.Context, accountId string) (*model.Account, error) {
@@ -220,13 +302,20 @@ func (r *AccountRepository) EnableTOTP(ctx context.Context, accountId, sealedSec
 		return err
 	}
 	filter := bson.D{{Key: "_id", Value: accId}, {Key: "mfa.totp.enabled", Value: bson.D{{Key: "$ne", Value: true}}}}
-	update := bson.D{
-		{Key: "$set", Value: bson.D{
+	unset := bson.A{}
+	for _, f := range legacyTOTPFields() {
+		unset = append(unset, f.Key)
+	}
+	// A pipeline, so a null tokens field filters like an empty one; $literal keeps
+	// a value starting with "$" from being read as a field path.
+	update := mongo.Pipeline{
+		{{Key: "$set", Value: bson.D{
 			{Key: "mfa.totp.enabled", Value: true},
-			{Key: "mfa.totp.secret_sealed", Value: sealedSecret},
-			{Key: "mfa.totp.backup_code_hashes", Value: backupCodeHashes},
-		}},
-		{Key: "$unset", Value: legacyTOTPFields()},
+			{Key: "mfa.totp.secret_sealed", Value: bson.D{{Key: "$literal", Value: sealedSecret}}},
+			{Key: "mfa.totp.backup_code_hashes", Value: bson.D{{Key: "$literal", Value: backupCodeHashes}}},
+			{Key: "tokens", Value: tokensExcept(isReauthToken)},
+		}}},
+		{{Key: "$unset", Value: unset}},
 	}
 	res, err := r.accountsCollection.UpdateOne(ctx, filter, update)
 	if err != nil {

@@ -245,8 +245,8 @@ func (_c *Servicer_BeginLogin_Call) RunAndReturn(run func(ctx context.Context, e
 }
 
 // BeginReauth provides a mock function for the type Servicer
-func (_mock *Servicer) BeginReauth(ctx context.Context, purpose string, accountID string) (*webauthn.CredentialAssertion, string, error) {
-	ret := _mock.Called(ctx, purpose, accountID)
+func (_mock *Servicer) BeginReauth(ctx context.Context, purpose string, accountID string, sessionToken string) (*webauthn.CredentialAssertion, string, error) {
+	ret := _mock.Called(ctx, purpose, accountID, sessionToken)
 
 	if len(ret) == 0 {
 		panic("no return value specified for BeginReauth")
@@ -255,23 +255,23 @@ func (_mock *Servicer) BeginReauth(ctx context.Context, purpose string, accountI
 	var r0 *webauthn.CredentialAssertion
 	var r1 string
 	var r2 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (*webauthn.CredentialAssertion, string, error)); ok {
-		return returnFunc(ctx, purpose, accountID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (*webauthn.CredentialAssertion, string, error)); ok {
+		return returnFunc(ctx, purpose, accountID, sessionToken)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) *webauthn.CredentialAssertion); ok {
-		r0 = returnFunc(ctx, purpose, accountID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) *webauthn.CredentialAssertion); ok {
+		r0 = returnFunc(ctx, purpose, accountID, sessionToken)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*webauthn.CredentialAssertion)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) string); ok {
-		r1 = returnFunc(ctx, purpose, accountID)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) string); ok {
+		r1 = returnFunc(ctx, purpose, accountID, sessionToken)
 	} else {
 		r1 = ret.Get(1).(string)
 	}
-	if returnFunc, ok := ret.Get(2).(func(context.Context, string, string) error); ok {
-		r2 = returnFunc(ctx, purpose, accountID)
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, string, string) error); ok {
+		r2 = returnFunc(ctx, purpose, accountID, sessionToken)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -287,11 +287,12 @@ type Servicer_BeginReauth_Call struct {
 //   - ctx context.Context
 //   - purpose string
 //   - accountID string
-func (_e *Servicer_Expecter) BeginReauth(ctx interface{}, purpose interface{}, accountID interface{}) *Servicer_BeginReauth_Call {
-	return &Servicer_BeginReauth_Call{Call: _e.mock.On("BeginReauth", ctx, purpose, accountID)}
+//   - sessionToken string
+func (_e *Servicer_Expecter) BeginReauth(ctx interface{}, purpose interface{}, accountID interface{}, sessionToken interface{}) *Servicer_BeginReauth_Call {
+	return &Servicer_BeginReauth_Call{Call: _e.mock.On("BeginReauth", ctx, purpose, accountID, sessionToken)}
 }
 
-func (_c *Servicer_BeginReauth_Call) Run(run func(ctx context.Context, purpose string, accountID string)) *Servicer_BeginReauth_Call {
+func (_c *Servicer_BeginReauth_Call) Run(run func(ctx context.Context, purpose string, accountID string, sessionToken string)) *Servicer_BeginReauth_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -305,10 +306,15 @@ func (_c *Servicer_BeginReauth_Call) Run(run func(ctx context.Context, purpose s
 		if args[2] != nil {
 			arg2 = args[2].(string)
 		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -319,7 +325,7 @@ func (_c *Servicer_BeginReauth_Call) Return(v *webauthn.CredentialAssertion, s s
 	return _c
 }
 
-func (_c *Servicer_BeginReauth_Call) RunAndReturn(run func(ctx context.Context, purpose string, accountID string) (*webauthn.CredentialAssertion, string, error)) *Servicer_BeginReauth_Call {
+func (_c *Servicer_BeginReauth_Call) RunAndReturn(run func(ctx context.Context, purpose string, accountID string, sessionToken string) (*webauthn.CredentialAssertion, string, error)) *Servicer_BeginReauth_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1961,9 +1967,72 @@ func (_c *Servicer_EnableServices_Call) RunAndReturn(run func(ctx context.Contex
 	return _c
 }
 
+// EndOtherSessions provides a mock function for the type Servicer
+func (_mock *Servicer) EndOtherSessions(ctx context.Context, accID string, keepToken string) error {
+	ret := _mock.Called(ctx, accID, keepToken)
+
+	if len(ret) == 0 {
+		panic("no return value specified for EndOtherSessions")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = returnFunc(ctx, accID, keepToken)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// Servicer_EndOtherSessions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'EndOtherSessions'
+type Servicer_EndOtherSessions_Call struct {
+	*mock.Call
+}
+
+// EndOtherSessions is a helper method to define mock.On call
+//   - ctx context.Context
+//   - accID string
+//   - keepToken string
+func (_e *Servicer_Expecter) EndOtherSessions(ctx interface{}, accID interface{}, keepToken interface{}) *Servicer_EndOtherSessions_Call {
+	return &Servicer_EndOtherSessions_Call{Call: _e.mock.On("EndOtherSessions", ctx, accID, keepToken)}
+}
+
+func (_c *Servicer_EndOtherSessions_Call) Run(run func(ctx context.Context, accID string, keepToken string)) *Servicer_EndOtherSessions_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *Servicer_EndOtherSessions_Call) Return(err error) *Servicer_EndOtherSessions_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *Servicer_EndOtherSessions_Call) RunAndReturn(run func(ctx context.Context, accID string, keepToken string) error) *Servicer_EndOtherSessions_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Export provides a mock function for the type Servicer
-func (_mock *Servicer) Export(ctx context.Context, accountId string, scope string, profileIds []string, currentPassword *string, reauthToken *string, mfa *model.MfaData) (*model.ExportEnvelope, error) {
-	ret := _mock.Called(ctx, accountId, scope, profileIds, currentPassword, reauthToken, mfa)
+func (_mock *Servicer) Export(ctx context.Context, accountId string, scope string, profileIds []string, reauthToken *string) (*model.ExportEnvelope, error) {
+	ret := _mock.Called(ctx, accountId, scope, profileIds, reauthToken)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Export")
@@ -1971,18 +2040,18 @@ func (_mock *Servicer) Export(ctx context.Context, accountId string, scope strin
 
 	var r0 *model.ExportEnvelope
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []string, *string, *string, *model.MfaData) (*model.ExportEnvelope, error)); ok {
-		return returnFunc(ctx, accountId, scope, profileIds, currentPassword, reauthToken, mfa)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []string, *string) (*model.ExportEnvelope, error)); ok {
+		return returnFunc(ctx, accountId, scope, profileIds, reauthToken)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []string, *string, *string, *model.MfaData) *model.ExportEnvelope); ok {
-		r0 = returnFunc(ctx, accountId, scope, profileIds, currentPassword, reauthToken, mfa)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []string, *string) *model.ExportEnvelope); ok {
+		r0 = returnFunc(ctx, accountId, scope, profileIds, reauthToken)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*model.ExportEnvelope)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, []string, *string, *string, *model.MfaData) error); ok {
-		r1 = returnFunc(ctx, accountId, scope, profileIds, currentPassword, reauthToken, mfa)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, []string, *string) error); ok {
+		r1 = returnFunc(ctx, accountId, scope, profileIds, reauthToken)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -1999,14 +2068,12 @@ type Servicer_Export_Call struct {
 //   - accountId string
 //   - scope string
 //   - profileIds []string
-//   - currentPassword *string
 //   - reauthToken *string
-//   - mfa *model.MfaData
-func (_e *Servicer_Expecter) Export(ctx interface{}, accountId interface{}, scope interface{}, profileIds interface{}, currentPassword interface{}, reauthToken interface{}, mfa interface{}) *Servicer_Export_Call {
-	return &Servicer_Export_Call{Call: _e.mock.On("Export", ctx, accountId, scope, profileIds, currentPassword, reauthToken, mfa)}
+func (_e *Servicer_Expecter) Export(ctx interface{}, accountId interface{}, scope interface{}, profileIds interface{}, reauthToken interface{}) *Servicer_Export_Call {
+	return &Servicer_Export_Call{Call: _e.mock.On("Export", ctx, accountId, scope, profileIds, reauthToken)}
 }
 
-func (_c *Servicer_Export_Call) Run(run func(ctx context.Context, accountId string, scope string, profileIds []string, currentPassword *string, reauthToken *string, mfa *model.MfaData)) *Servicer_Export_Call {
+func (_c *Servicer_Export_Call) Run(run func(ctx context.Context, accountId string, scope string, profileIds []string, reauthToken *string)) *Servicer_Export_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -2028,22 +2095,12 @@ func (_c *Servicer_Export_Call) Run(run func(ctx context.Context, accountId stri
 		if args[4] != nil {
 			arg4 = args[4].(*string)
 		}
-		var arg5 *string
-		if args[5] != nil {
-			arg5 = args[5].(*string)
-		}
-		var arg6 *model.MfaData
-		if args[6] != nil {
-			arg6 = args[6].(*model.MfaData)
-		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
 			arg4,
-			arg5,
-			arg6,
 		)
 	})
 	return _c
@@ -2054,7 +2111,7 @@ func (_c *Servicer_Export_Call) Return(exportEnvelope *model.ExportEnvelope, err
 	return _c
 }
 
-func (_c *Servicer_Export_Call) RunAndReturn(run func(ctx context.Context, accountId string, scope string, profileIds []string, currentPassword *string, reauthToken *string, mfa *model.MfaData) (*model.ExportEnvelope, error)) *Servicer_Export_Call {
+func (_c *Servicer_Export_Call) RunAndReturn(run func(ctx context.Context, accountId string, scope string, profileIds []string, reauthToken *string) (*model.ExportEnvelope, error)) *Servicer_Export_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -2152,8 +2209,8 @@ func (_c *Servicer_FinishLogin_Call) RunAndReturn(run func(ctx context.Context, 
 }
 
 // FinishReauth provides a mock function for the type Servicer
-func (_mock *Servicer) FinishReauth(ctx context.Context, accountID string, token string, httpReq *http.Request) (*model.Token, error) {
-	ret := _mock.Called(ctx, accountID, token, httpReq)
+func (_mock *Servicer) FinishReauth(ctx context.Context, accountID string, sessionToken string, token string, httpReq *http.Request) (*model.Token, error) {
+	ret := _mock.Called(ctx, accountID, sessionToken, token, httpReq)
 
 	if len(ret) == 0 {
 		panic("no return value specified for FinishReauth")
@@ -2161,18 +2218,18 @@ func (_mock *Servicer) FinishReauth(ctx context.Context, accountID string, token
 
 	var r0 *model.Token
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *http.Request) (*model.Token, error)); ok {
-		return returnFunc(ctx, accountID, token, httpReq)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, *http.Request) (*model.Token, error)); ok {
+		return returnFunc(ctx, accountID, sessionToken, token, httpReq)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *http.Request) *model.Token); ok {
-		r0 = returnFunc(ctx, accountID, token, httpReq)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, *http.Request) *model.Token); ok {
+		r0 = returnFunc(ctx, accountID, sessionToken, token, httpReq)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*model.Token)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, *http.Request) error); ok {
-		r1 = returnFunc(ctx, accountID, token, httpReq)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string, *http.Request) error); ok {
+		r1 = returnFunc(ctx, accountID, sessionToken, token, httpReq)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -2187,13 +2244,14 @@ type Servicer_FinishReauth_Call struct {
 // FinishReauth is a helper method to define mock.On call
 //   - ctx context.Context
 //   - accountID string
+//   - sessionToken string
 //   - token string
 //   - httpReq *http.Request
-func (_e *Servicer_Expecter) FinishReauth(ctx interface{}, accountID interface{}, token interface{}, httpReq interface{}) *Servicer_FinishReauth_Call {
-	return &Servicer_FinishReauth_Call{Call: _e.mock.On("FinishReauth", ctx, accountID, token, httpReq)}
+func (_e *Servicer_Expecter) FinishReauth(ctx interface{}, accountID interface{}, sessionToken interface{}, token interface{}, httpReq interface{}) *Servicer_FinishReauth_Call {
+	return &Servicer_FinishReauth_Call{Call: _e.mock.On("FinishReauth", ctx, accountID, sessionToken, token, httpReq)}
 }
 
-func (_c *Servicer_FinishReauth_Call) Run(run func(ctx context.Context, accountID string, token string, httpReq *http.Request)) *Servicer_FinishReauth_Call {
+func (_c *Servicer_FinishReauth_Call) Run(run func(ctx context.Context, accountID string, sessionToken string, token string, httpReq *http.Request)) *Servicer_FinishReauth_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -2207,15 +2265,20 @@ func (_c *Servicer_FinishReauth_Call) Run(run func(ctx context.Context, accountI
 		if args[2] != nil {
 			arg2 = args[2].(string)
 		}
-		var arg3 *http.Request
+		var arg3 string
 		if args[3] != nil {
-			arg3 = args[3].(*http.Request)
+			arg3 = args[3].(string)
+		}
+		var arg4 *http.Request
+		if args[4] != nil {
+			arg4 = args[4].(*http.Request)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -2226,7 +2289,7 @@ func (_c *Servicer_FinishReauth_Call) Return(token1 *model.Token, err error) *Se
 	return _c
 }
 
-func (_c *Servicer_FinishReauth_Call) RunAndReturn(run func(ctx context.Context, accountID string, token string, httpReq *http.Request) (*model.Token, error)) *Servicer_FinishReauth_Call {
+func (_c *Servicer_FinishReauth_Call) RunAndReturn(run func(ctx context.Context, accountID string, sessionToken string, token string, httpReq *http.Request) (*model.Token, error)) *Servicer_FinishReauth_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -3701,8 +3764,8 @@ func (_c *Servicer_GetUnfinishedSignupOrPostAccount_Call) RunAndReturn(run func(
 }
 
 // Import provides a mock function for the type Servicer
-func (_mock *Servicer) Import(ctx context.Context, accountId string, mode string, payload *model.ExportEnvelope, currentPassword *string, reauthToken *string, mfa *model.MfaData) (*profile.ImportResult, error) {
-	ret := _mock.Called(ctx, accountId, mode, payload, currentPassword, reauthToken, mfa)
+func (_mock *Servicer) Import(ctx context.Context, accountId string, mode string, payload *model.ExportEnvelope, reauthToken *string) (*profile.ImportResult, error) {
+	ret := _mock.Called(ctx, accountId, mode, payload, reauthToken)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Import")
@@ -3710,18 +3773,18 @@ func (_mock *Servicer) Import(ctx context.Context, accountId string, mode string
 
 	var r0 *profile.ImportResult
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *model.ExportEnvelope, *string, *string, *model.MfaData) (*profile.ImportResult, error)); ok {
-		return returnFunc(ctx, accountId, mode, payload, currentPassword, reauthToken, mfa)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *model.ExportEnvelope, *string) (*profile.ImportResult, error)); ok {
+		return returnFunc(ctx, accountId, mode, payload, reauthToken)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *model.ExportEnvelope, *string, *string, *model.MfaData) *profile.ImportResult); ok {
-		r0 = returnFunc(ctx, accountId, mode, payload, currentPassword, reauthToken, mfa)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *model.ExportEnvelope, *string) *profile.ImportResult); ok {
+		r0 = returnFunc(ctx, accountId, mode, payload, reauthToken)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*profile.ImportResult)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, *model.ExportEnvelope, *string, *string, *model.MfaData) error); ok {
-		r1 = returnFunc(ctx, accountId, mode, payload, currentPassword, reauthToken, mfa)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, *model.ExportEnvelope, *string) error); ok {
+		r1 = returnFunc(ctx, accountId, mode, payload, reauthToken)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -3738,14 +3801,12 @@ type Servicer_Import_Call struct {
 //   - accountId string
 //   - mode string
 //   - payload *model.ExportEnvelope
-//   - currentPassword *string
 //   - reauthToken *string
-//   - mfa *model.MfaData
-func (_e *Servicer_Expecter) Import(ctx interface{}, accountId interface{}, mode interface{}, payload interface{}, currentPassword interface{}, reauthToken interface{}, mfa interface{}) *Servicer_Import_Call {
-	return &Servicer_Import_Call{Call: _e.mock.On("Import", ctx, accountId, mode, payload, currentPassword, reauthToken, mfa)}
+func (_e *Servicer_Expecter) Import(ctx interface{}, accountId interface{}, mode interface{}, payload interface{}, reauthToken interface{}) *Servicer_Import_Call {
+	return &Servicer_Import_Call{Call: _e.mock.On("Import", ctx, accountId, mode, payload, reauthToken)}
 }
 
-func (_c *Servicer_Import_Call) Run(run func(ctx context.Context, accountId string, mode string, payload *model.ExportEnvelope, currentPassword *string, reauthToken *string, mfa *model.MfaData)) *Servicer_Import_Call {
+func (_c *Servicer_Import_Call) Run(run func(ctx context.Context, accountId string, mode string, payload *model.ExportEnvelope, reauthToken *string)) *Servicer_Import_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -3767,22 +3828,12 @@ func (_c *Servicer_Import_Call) Run(run func(ctx context.Context, accountId stri
 		if args[4] != nil {
 			arg4 = args[4].(*string)
 		}
-		var arg5 *string
-		if args[5] != nil {
-			arg5 = args[5].(*string)
-		}
-		var arg6 *model.MfaData
-		if args[6] != nil {
-			arg6 = args[6].(*model.MfaData)
-		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
 			arg4,
-			arg5,
-			arg6,
 		)
 	})
 	return _c
@@ -3793,7 +3844,70 @@ func (_c *Servicer_Import_Call) Return(importResult *profile.ImportResult, err e
 	return _c
 }
 
-func (_c *Servicer_Import_Call) RunAndReturn(run func(ctx context.Context, accountId string, mode string, payload *model.ExportEnvelope, currentPassword *string, reauthToken *string, mfa *model.MfaData) (*profile.ImportResult, error)) *Servicer_Import_Call {
+func (_c *Servicer_Import_Call) RunAndReturn(run func(ctx context.Context, accountId string, mode string, payload *model.ExportEnvelope, reauthToken *string) (*profile.ImportResult, error)) *Servicer_Import_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Logout provides a mock function for the type Servicer
+func (_mock *Servicer) Logout(ctx context.Context, accID string, sessionToken string) error {
+	ret := _mock.Called(ctx, accID, sessionToken)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Logout")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = returnFunc(ctx, accID, sessionToken)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// Servicer_Logout_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Logout'
+type Servicer_Logout_Call struct {
+	*mock.Call
+}
+
+// Logout is a helper method to define mock.On call
+//   - ctx context.Context
+//   - accID string
+//   - sessionToken string
+func (_e *Servicer_Expecter) Logout(ctx interface{}, accID interface{}, sessionToken interface{}) *Servicer_Logout_Call {
+	return &Servicer_Logout_Call{Call: _e.mock.On("Logout", ctx, accID, sessionToken)}
+}
+
+func (_c *Servicer_Logout_Call) Run(run func(ctx context.Context, accID string, sessionToken string)) *Servicer_Logout_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *Servicer_Logout_Call) Return(err error) *Servicer_Logout_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *Servicer_Logout_Call) RunAndReturn(run func(ctx context.Context, accID string, sessionToken string) error) *Servicer_Logout_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -3914,6 +4028,80 @@ func (_c *Servicer_PurgeAccountData_Call) Return(err error) *Servicer_PurgeAccou
 }
 
 func (_c *Servicer_PurgeAccountData_Call) RunAndReturn(run func(ctx context.Context, accountId string) error) *Servicer_PurgeAccountData_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Reauthenticate provides a mock function for the type Servicer
+func (_mock *Servicer) Reauthenticate(ctx context.Context, accountId string, req requests.ReauthRequest) (*model.Token, error) {
+	ret := _mock.Called(ctx, accountId, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Reauthenticate")
+	}
+
+	var r0 *model.Token
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, requests.ReauthRequest) (*model.Token, error)); ok {
+		return returnFunc(ctx, accountId, req)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, requests.ReauthRequest) *model.Token); ok {
+		r0 = returnFunc(ctx, accountId, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*model.Token)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, requests.ReauthRequest) error); ok {
+		r1 = returnFunc(ctx, accountId, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// Servicer_Reauthenticate_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Reauthenticate'
+type Servicer_Reauthenticate_Call struct {
+	*mock.Call
+}
+
+// Reauthenticate is a helper method to define mock.On call
+//   - ctx context.Context
+//   - accountId string
+//   - req requests.ReauthRequest
+func (_e *Servicer_Expecter) Reauthenticate(ctx interface{}, accountId interface{}, req interface{}) *Servicer_Reauthenticate_Call {
+	return &Servicer_Reauthenticate_Call{Call: _e.mock.On("Reauthenticate", ctx, accountId, req)}
+}
+
+func (_c *Servicer_Reauthenticate_Call) Run(run func(ctx context.Context, accountId string, req requests.ReauthRequest)) *Servicer_Reauthenticate_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 requests.ReauthRequest
+		if args[2] != nil {
+			arg2 = args[2].(requests.ReauthRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *Servicer_Reauthenticate_Call) Return(token *model.Token, err error) *Servicer_Reauthenticate_Call {
+	_c.Call.Return(token, err)
+	return _c
+}
+
+func (_c *Servicer_Reauthenticate_Call) RunAndReturn(run func(ctx context.Context, accountId string, req requests.ReauthRequest) (*model.Token, error)) *Servicer_Reauthenticate_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -4665,16 +4853,16 @@ func (_c *Servicer_TotpRegenerateBackupCodes_Call) RunAndReturn(run func(ctx con
 }
 
 // UpdateAccount provides a mock function for the type Servicer
-func (_mock *Servicer) UpdateAccount(ctx context.Context, accountId string, updates []model.AccountUpdate, mfa *model.MfaData) error {
-	ret := _mock.Called(ctx, accountId, updates, mfa)
+func (_mock *Servicer) UpdateAccount(ctx context.Context, accountId string, updates []model.AccountUpdate) error {
+	ret := _mock.Called(ctx, accountId, updates)
 
 	if len(ret) == 0 {
 		panic("no return value specified for UpdateAccount")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []model.AccountUpdate, *model.MfaData) error); ok {
-		r0 = returnFunc(ctx, accountId, updates, mfa)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []model.AccountUpdate) error); ok {
+		r0 = returnFunc(ctx, accountId, updates)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -4690,12 +4878,11 @@ type Servicer_UpdateAccount_Call struct {
 //   - ctx context.Context
 //   - accountId string
 //   - updates []model.AccountUpdate
-//   - mfa *model.MfaData
-func (_e *Servicer_Expecter) UpdateAccount(ctx interface{}, accountId interface{}, updates interface{}, mfa interface{}) *Servicer_UpdateAccount_Call {
-	return &Servicer_UpdateAccount_Call{Call: _e.mock.On("UpdateAccount", ctx, accountId, updates, mfa)}
+func (_e *Servicer_Expecter) UpdateAccount(ctx interface{}, accountId interface{}, updates interface{}) *Servicer_UpdateAccount_Call {
+	return &Servicer_UpdateAccount_Call{Call: _e.mock.On("UpdateAccount", ctx, accountId, updates)}
 }
 
-func (_c *Servicer_UpdateAccount_Call) Run(run func(ctx context.Context, accountId string, updates []model.AccountUpdate, mfa *model.MfaData)) *Servicer_UpdateAccount_Call {
+func (_c *Servicer_UpdateAccount_Call) Run(run func(ctx context.Context, accountId string, updates []model.AccountUpdate)) *Servicer_UpdateAccount_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -4709,15 +4896,10 @@ func (_c *Servicer_UpdateAccount_Call) Run(run func(ctx context.Context, account
 		if args[2] != nil {
 			arg2 = args[2].([]model.AccountUpdate)
 		}
-		var arg3 *model.MfaData
-		if args[3] != nil {
-			arg3 = args[3].(*model.MfaData)
-		}
 		run(
 			arg0,
 			arg1,
 			arg2,
-			arg3,
 		)
 	})
 	return _c
@@ -4728,7 +4910,7 @@ func (_c *Servicer_UpdateAccount_Call) Return(err error) *Servicer_UpdateAccount
 	return _c
 }
 
-func (_c *Servicer_UpdateAccount_Call) RunAndReturn(run func(ctx context.Context, accountId string, updates []model.AccountUpdate, mfa *model.MfaData) error) *Servicer_UpdateAccount_Call {
+func (_c *Servicer_UpdateAccount_Call) RunAndReturn(run func(ctx context.Context, accountId string, updates []model.AccountUpdate) error) *Servicer_UpdateAccount_Call {
 	_c.Call.Return(run)
 	return _c
 }
