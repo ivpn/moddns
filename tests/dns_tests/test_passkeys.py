@@ -321,6 +321,27 @@ def test_passkey_reauth_issues_a_token_for_each_purpose(passkey_user: PasskeyUse
     assert abs(expires_at - (datetime.now(timezone.utc) + timedelta(minutes=5))) < timedelta(seconds=30)
 
 
+def test_successful_reauths_are_not_limited_and_unfinished_begins_are(passkey_user: PasskeyUser):
+    """The begin limit (ID_LIMITER_MAX, 5 in this stack) counts unfinished ceremonies per session
+    and purpose: a successful finish clears the count, and a new session starts from zero.
+    tableRef: api-endpoint-behaviour #F5, #F6"""
+    for i in range(7):
+        resp = reauth(passkey_user, "passkey_add")
+        assert resp.status == 201, f"reauth {i + 1}: {resp.status} {resp.body}"
+
+    for i in range(5):
+        assert reauth_begin(passkey_user.session_cookie, "profile_export").status == 200, f"begin {i + 1}"
+    refused = reauth_begin(passkey_user.session_cookie, "profile_export")
+    assert refused.status == 429, refused.body
+
+    first = passkey_user.session
+    assert login(passkey_user).status == 201
+    try:
+        assert reauth_begin(passkey_user.session_cookie, "profile_export").status == 200, "another session is not limited"
+    finally:
+        passkey_user.session = first
+
+
 def test_reauth_with_a_sign_count_that_does_not_increase_is_refused_with_400(passkey_user: PasskeyUser):
     """W3C WebAuthn L3 §6.1.1. tableRef: api-endpoint-behaviour #F13"""
     assert login(passkey_user, sign_count=10).status == 201
