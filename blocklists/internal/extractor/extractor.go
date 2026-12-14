@@ -55,6 +55,11 @@ func NewExtractor(blocklistID string) (Extractor, error) {
 		return NewAdguardExtractor(), nil
 	case strings.HasPrefix(blocklistID, "steven_black"):
 		return NewStevenBlackExtractor(), nil
+	// blp_fakenews is misnamed: it is StevenBlack's fake news hosts list and
+	// should become steven_black_fakenews. List IDs are persisted (profiles,
+	// query logs, exports), so a rename must cover every stored copy, and the
+	// new prefix also switches it to the StevenBlack extractor. Until then the
+	// hosts-tolerant Domains extractor parses its domains correctly.
 	case strings.HasPrefix(blocklistID, "blp_"):
 		return NewDomainsExtractor(), nil
 	case strings.HasPrefix(blocklistID, "ut1_"):

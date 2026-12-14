@@ -586,15 +586,15 @@ func TestImport_MissingBlocklistId_AddsWarning(t *testing.T) {
 	env.cache.On("CreateOrUpdateProfileSettings", mock.Anything,
 		mock.AnythingOfType("*model.ProfileSettings")).Return(nil).Once()
 
-	// Catalog lookup: "unknown-bl" not in catalog.
+	// One catalog lookup for every ID: "oisd_big" exists, "unknown-bl" does not.
 	env.blocklistRepo.On("Get", mock.Anything,
-		map[string]any{"blocklist_id": "unknown-bl"}, "updated").
-		Return([]*model.Blocklist{}, nil).Once()
+		map[string]any{"blocklist_ids": []string{"oisd_big", "unknown-bl", "oisd_big", "unknown-bl"}}, "updated").
+		Return([]*model.Blocklist{{BlocklistID: "oisd_big"}}, nil).Once()
 
 	envelope := minimalEnvelope(1)
 	envelope.Profiles[0].Settings = &model.ExportedSettings{
 		Privacy: &model.ExportedPrivacy{
-			Blocklists: []string{"unknown-bl"},
+			Blocklists: []string{"oisd_big", "unknown-bl", "oisd_big", "unknown-bl"},
 		},
 	}
 
@@ -610,7 +610,32 @@ func TestImport_MissingBlocklistId_AddsWarning(t *testing.T) {
 		}
 	}
 	assert.True(t, found, "expected missing-blocklist warning; got: %v", result.Warnings)
+	assert.Len(t, result.Warnings, 1, "a repeated unknown ID warns once")
 	assert.Len(t, result.CreatedProfileIds, 1, "import must still succeed despite missing blocklist")
+}
+
+// specRef: V8 -- a failed catalog lookup fails the import instead of dropping
+// every blocklist as unknown.
+func TestImport_BlocklistCatalogError_FailsImport(t *testing.T) {
+	env := newImportTestEnv(t, "secret", 100)
+
+	env.profileRepo.On("GetProfilesByAccountId", mock.Anything, "acct1").
+		Return([]model.Profile{}, nil).Once()
+	env.blocklistRepo.On("Get", mock.Anything,
+		map[string]any{"blocklist_ids": []string{"oisd_big"}}, "updated").
+		Return(nil, fmt.Errorf("server selection timeout")).Once()
+
+	envelope := minimalEnvelope(1)
+	envelope.Profiles[0].Settings = &model.ExportedSettings{
+		Privacy: &model.ExportedPrivacy{Blocklists: []string{"oisd_big"}},
+	}
+
+	result, err := env.svc.Import(context.Background(), "acct1",
+		profile.ImportModeCreateNew, envelope, ptr("secret"), nil, nil)
+	require.ErrorIs(t, err, profile.ErrBlocklistCatalogUnavailable)
+	assert.NotContains(t, err.Error(), "server selection", "database details stay in the log")
+	assert.Nil(t, result)
+	env.profileRepo.AssertNotCalled(t, "CreateProfile", mock.Anything, mock.Anything)
 }
 
 // ---------------------------------------------------------------------------

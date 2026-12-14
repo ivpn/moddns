@@ -4437,6 +4437,7 @@ class ProfileApi:
             '401': "ApiErrResponse",
             '415': "ApiErrResponse",
             '429': "ApiErrResponse",
+            '503': "ApiErrResponse",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -4512,6 +4513,7 @@ class ProfileApi:
             '401': "ApiErrResponse",
             '415': "ApiErrResponse",
             '429': "ApiErrResponse",
+            '503': "ApiErrResponse",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -4587,6 +4589,7 @@ class ProfileApi:
             '401': "ApiErrResponse",
             '415': "ApiErrResponse",
             '429': "ApiErrResponse",
+            '503': "ApiErrResponse",
         }
         response_data = self.api_client.call_api(
             *_param,

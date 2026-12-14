@@ -12,11 +12,13 @@ import (
 
 var (
 	// Common header patterns across plain domain list formats. These tolerate the
-	// variations seen across providers: "Last modified" (Block List Project) and
-	// "Last updated" (Dan Pollock / Peter Lowe); "Entries"/"Number of Entries"
-	// (yoyo) and "Count: N rules" with a decorative prefix (1Hosts).
+	// variations seen across providers: "Last modified" (Block List Project),
+	// "Last updated" (Dan Pollock / Peter Lowe) and "Date" (StevenBlack hosts
+	// files); "Entries"/"Number of Entries" (yoyo), "Number of unique domains"
+	// (StevenBlack) and "Count: N rules" with a decorative prefix (1Hosts).
 	domainsReLastModified = regexp.MustCompile(`(?i)^[#!]\s*Last (?:modified|updated):\s*(.+)`)
-	domainsReEntries      = regexp.MustCompile(`(?i)^[#!]\s*(?:Number of )?Entries:\s*([\d,]+)`)
+	domainsReDate         = regexp.MustCompile(`(?i)^[#!]\s*Date:\s*(.+)`)
+	domainsReEntries      = regexp.MustCompile(`(?i)^[#!]\s*(?:Number of )?(?:unique domains|Entries):\s*([\d,]+)`)
 	domainsReCount        = regexp.MustCompile(`(?i)^[#!].*\bCount:\s*([\d,]+)`)
 )
 
@@ -30,10 +32,11 @@ func NewDomainsExtractor() *DomainsExtractor {
 }
 
 // Convert normalizes a plain domain list to one candidate domain per line. It
-// is hosts-tolerant: some "domain" lists (e.g. blocklistproject/fakenews) are
-// actually in hosts format (`0.0.0.0 domain`), so a leading IP field is
-// stripped. Comments and blank lines are dropped; the shared NormalizeDomain +
-// ValidDomain gate downstream does the final cleaning/validation.
+// is hosts-tolerant: some "domain" lists (e.g. blp_fakenews, StevenBlack's
+// fake news list) are actually in hosts format (`0.0.0.0 domain`), so a
+// leading IP field is stripped. Comments and blank lines are dropped; the
+// shared NormalizeDomain + ValidDomain gate downstream does the final
+// cleaning/validation.
 func (e *DomainsExtractor) Convert(blocklistBytes []byte) ([]byte, ConversionResult, error) {
 	if len(blocklistBytes) == 0 {
 		return []byte{}, ConversionResult{}, nil
@@ -75,6 +78,7 @@ func stripHostsIP(line string) string {
 func (e *DomainsExtractor) ExtractMetadata(blocklistBytes []byte) (time.Time, string, int, error) {
 	var (
 		lastModified time.Time
+		headerDate   time.Time // "Date:" line, used only without a Last modified/updated line
 		numEntries   int
 		foundDate    bool
 		foundEntries bool
@@ -89,6 +93,11 @@ func (e *DomainsExtractor) ExtractMetadata(blocklistBytes []byte) (time.Time, st
 			if parsed, ok := parseFlexibleDate(strings.TrimSpace(matches[1])); ok {
 				lastModified = parsed
 				foundDate = true
+			}
+		}
+		if matches := domainsReDate.FindStringSubmatch(line); matches != nil && headerDate.IsZero() {
+			if parsed, ok := parseFlexibleDate(strings.TrimSpace(matches[1])); ok {
+				headerDate = parsed
 			}
 		}
 
@@ -117,6 +126,9 @@ func (e *DomainsExtractor) ExtractMetadata(blocklistBytes []byte) (time.Time, st
 		return time.Time{}, "", 0, err
 	}
 
+	if !foundDate && !headerDate.IsZero() {
+		lastModified, foundDate = headerDate, true
+	}
 	if !foundDate {
 		lastModified = time.Now().UTC().Truncate(time.Second)
 	}
@@ -150,6 +162,8 @@ func parseFlexibleDate(s string) (time.Time, bool) {
 		time.RFC3339Nano,                   // 1Hosts: 2026-06-09T10:59:53.132Z
 		time.RFC1123,                       // Peter Lowe/yoyo: Tue, 09 Jun 2026 14:53:58 GMT
 		"Mon, 02 Jan 2006 at 15:04:05 MST", // someonewhocares: Wed, 10 Jun 2026 at 00:35:57 GMT
+		StevenBlackTimeFormat,              // StevenBlack: 25 November 2023 20:53:07 (UTC)
+		StevenBlackTimeFormatAlt,
 	}
 	for _, fmt := range formats {
 		if t, err := time.Parse(fmt, s); err == nil {

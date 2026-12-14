@@ -20,7 +20,7 @@ func TestDomainsExtractor_Convert(t *testing.T) {
 			want:  "example.com\nexample.org",
 		},
 		{
-			// specRef: #D20 — hosts-format lines (e.g. blocklistproject/fakenews)
+			// specRef: #D20 - hosts-format lines (e.g. blp_fakenews, a StevenBlack list)
 			// have their leading IP stripped.
 			name:  "hosts format with leading IP",
 			input: "0.0.0.0 evil.com\n127.0.0.1 ads.example.org\nplain.example.net",
@@ -127,6 +127,40 @@ normal.net`,
 			wantNumEntries:  3,
 			wantErr:         false,
 			checkDateApprox: true,
+		},
+		{
+			// specRef: #C11 - StevenBlack hosts headers in a Domains-extractor list
+			name: "steven black hosts headers",
+			input: `# Title: StevenBlack/hosts extension fakenews
+# Date: 03 December 2026 02:07:27 (UTC)
+# Number of unique domains: 2,187
+0.0.0.0 fake.example
+0.0.0.0 news.example`,
+			wantLastModified: time.Date(2026, 12, 3, 2, 7, 27, 0, time.UTC),
+			wantVersion:      "",
+			wantNumEntries:   2187,
+			wantErr:          false,
+		},
+		{
+			// specRef: #C11 - a Last modified line wins over an earlier Date line
+			name: "last modified preferred over date",
+			input: `# Date: 01 January 2019 00:00:00 (UTC)
+# Last modified: 2026-12-01
+example.com`,
+			wantLastModified: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+			wantVersion:      "",
+			wantNumEntries:   1,
+			wantErr:          false,
+		},
+		{
+			// specRef: #C11 - minute-precision StevenBlack date
+			name: "steven black date without seconds",
+			input: `# Date: 25 November 2023 20:53 (UTC)
+0.0.0.0 fake.example`,
+			wantLastModified: time.Date(2023, 11, 25, 20, 53, 0, 0, time.UTC),
+			wantVersion:      "",
+			wantNumEntries:   1,
+			wantErr:          false,
 		},
 		{
 			name: "entries header without date",

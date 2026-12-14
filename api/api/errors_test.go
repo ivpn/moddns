@@ -13,9 +13,12 @@ import (
 	"github.com/gofiber/fiber/v2"
 	dbErrors "github.com/ivpn/dns/api/db/errors"
 	"github.com/ivpn/dns/api/internal/webauthn"
+	"github.com/ivpn/dns/api/model"
+	"github.com/ivpn/dns/api/service"
 	"github.com/ivpn/dns/api/service/account"
 	"github.com/ivpn/dns/api/service/passkey"
 	"github.com/ivpn/dns/api/service/profile"
+	"github.com/ivpn/dns/api/service/subscription"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -80,6 +83,30 @@ func TestHandleError(t *testing.T) {
 			errMsg:         ErrInvalidRequestBody.Error(),
 			expectedStatus: 400,
 			expectedError:  ErrInvalidRequestBody.Error(),
+		},
+		{
+			// specRef: api-endpoint-behaviour.md H2
+			name:           "Blocklist already enabled",
+			err:            profile.ErrBlocklistAlreadyEnabled,
+			errMsg:         "Failed to enable blocklists",
+			expectedStatus: 400,
+			expectedError:  profile.ErrBlocklistAlreadyEnabled.Error(),
+		},
+		{
+			// specRef: api-endpoint-behaviour.md H2
+			name:           "Blocklist not found",
+			err:            profile.ErrBlocklistNotFound,
+			errMsg:         "Failed to enable blocklists",
+			expectedStatus: 400,
+			expectedError:  profile.ErrBlocklistNotFound.Error(),
+		},
+		{
+			// specRef: account-export-import-behaviour.md V8
+			name:           "Blocklist catalog unavailable",
+			err:            profile.ErrBlocklistCatalogUnavailable,
+			errMsg:         profile.ErrBlocklistCatalogUnavailable.Error(),
+			expectedStatus: 503,
+			expectedError:  profile.ErrBlocklistCatalogUnavailable.Error(),
 		},
 		{
 			name:           "Unhandled Error",
@@ -222,6 +249,80 @@ func TestHandleError(t *testing.T) {
 			expectedStatus: 400,
 			expectedError:  profile.ErrInvalidExportScope.Error(),
 		},
+		{
+			// specRef: api-endpoint-behaviour.md L12
+			name:           "Wrapped sentinel answers with the sentinel's text",
+			err:            fmt.Errorf("load catalog: %w", profile.ErrBlocklistCatalogUnavailable),
+			errMsg:         "import failed",
+			expectedStatus: 503,
+			expectedError:  profile.ErrBlocklistCatalogUnavailable.Error(),
+		},
+		{
+			// specRef: api-endpoint-behaviour.md L12
+			name:           "Wrapped not-found sentinel",
+			err:            fmt.Errorf("get profile: %w", dbErrors.ErrProfileNotFound),
+			errMsg:         "Failed to get profile",
+			expectedStatus: 404,
+			expectedError:  ErrResourceNotFound.Error(),
+		},
+		{
+			// specRef: api-endpoint-behaviour.md L12
+			name:           "Wrapped invalid request body keeps the validation detail",
+			err:            fmt.Errorf("decode: %w", ErrInvalidRequestBody),
+			errMsg:         "customRules must be at most 1000",
+			expectedStatus: 400,
+			expectedError:  validationErrorPrefix + "customRules must be at most 1000",
+		},
+		{
+			// specRef: api-endpoint-behaviour.md L12
+			name:           "Wrapped service account error",
+			err:            fmt.Errorf("register: %w", account.ErrAccountAlreadyExists),
+			errMsg:         "failed to register account",
+			expectedStatus: 400,
+			expectedError:  account.ErrAccountAlreadyExists.Error(),
+		},
+		{
+			// specRef: api-endpoint-behaviour.md L12
+			name:            "Wrapped validation failure keeps its details",
+			err:             fmt.Errorf("params: %w", ErrValidationFailed),
+			errMsg:          ErrValidationFailed.Error(),
+			details:         []string{"name required"},
+			expectedDetails: []string{"name required"},
+			expectedStatus:  400,
+			expectedError:   ErrValidationFailed.Error(),
+		},
+		{
+			// specRef: api-endpoint-behaviour.md L7, L12
+			name:           "Wrapped TOTP error",
+			err:            fmt.Errorf("login: %w", account.ErrInvalidTOTPCode),
+			errMsg:         "failed to login",
+			expectedStatus: 401,
+			expectedError:  account.ErrInvalidTOTPCode.Error(),
+		},
+		{
+			// specRef: api-endpoint-behaviour.md L9, L12
+			name:           "Wrapped service account rate limit",
+			err:            fmt.Errorf("reauth: %w", account.ErrReauthRateLimited),
+			errMsg:         "failed to reauthenticate",
+			expectedStatus: 429,
+			expectedError:  account.ErrReauthRateLimited.Error(),
+		},
+		{
+			// specRef: api-endpoint-behaviour.md L12
+			name:           "Wrapped credential error",
+			err:            fmt.Errorf("add passkey: %w", service.ErrSaveCredential),
+			errMsg:         "failed to add passkey",
+			expectedStatus: 400,
+			expectedError:  service.ErrSaveCredential.Error(),
+		},
+		{
+			// specRef: api-endpoint-behaviour.md L3, L12
+			name:           "Wrapped duplicate email write",
+			err:            fmt.Errorf("save account: %w", mongo.WriteException{WriteErrors: []mongo.WriteError{{Code: 11000, Message: "E11000 duplicate key error collection: dns.accounts index: email dup key: { email: \"user@example.com\" }"}}}),
+			errMsg:         "Failed to update account",
+			expectedStatus: 400,
+			expectedError:  ErrEmailAlreadyExists.Error(),
+		},
 	}
 
 	for _, tt := range tests {
@@ -247,6 +348,47 @@ func TestHandleError(t *testing.T) {
 				assert.Empty(t, errResp.Details)
 			}
 		})
+	}
+}
+
+// Every classified sentinel answers with its status, whether returned as is or wrapped.
+// specRef: api-endpoint-behaviour.md L12
+func TestHandleErrorSentinelStatuses(t *testing.T) {
+	statuses := map[int][]error{
+		400: {
+			ErrValidationFailed, account.ErrAccountAlreadyExists, account.ErrAccountIdMissing,
+			ErrInvalidRequestBody, model.ErrInvalidCustomRuleAction, account.ErrEmailAlreadyVerified,
+			account.ErrPasswordTooSimple, account.ErrEmailNotVerified, account.ErrInvalidVerificationToken,
+			account.ErrTokenExpired, account.ErrPasswordsDoNotMatch, profile.ErrProfileNameAlreadyExists,
+			model.ErrInvalidRetention, profile.ErrProfileNameCannotBeEmpty, profile.ErrDefaultRuleInvalid,
+			profile.ErrStatisticsRetentionInvalid, profile.ErrBlocklistNotFound, profile.ErrProfileNameEmpty,
+			profile.ErrCustomRuleAlreadyExists, ErrInvalidCustomRuleSyntax, model.ErrInvalidCustomRuleSyntax,
+			profile.ErrLastProfileInAccount, profile.ErrMaxProfilesLimitReached, profile.ErrInvalidServiceValue,
+			profile.ErrServiceAlreadyEnabled, profile.ErrBlocklistAlreadyEnabled,
+		},
+		401: {ErrUnauthorized},
+		404: {
+			dbErrors.ErrAccountNotFound, dbErrors.ErrProfileNotFound, dbErrors.ErrCustomRuleNotFound,
+			dbErrors.ErrSubscriptionNotFound,
+		},
+		409: {subscription.ErrSubscriptionScheduledForDeletion},
+		429: {ErrSessionsLimitReached, profile.ErrQueryLogsRateLimited, profile.ErrStatisticsRateLimited},
+		503: {profile.ErrBlocklistCatalogUnavailable},
+	}
+
+	for status, sentinels := range statuses {
+		for _, sentinel := range sentinels {
+			for _, err := range []error{sentinel, fmt.Errorf("context: %w", sentinel)} {
+				app := fiber.New()
+				app.Get("/test", func(c *fiber.Ctx) error {
+					return HandleError(c, err, "request failed")
+				})
+				resp, testErr := app.Test(httptest.NewRequest(http.MethodGet, "/test", nil))
+				assert.NoError(t, testErr)
+				assert.Equal(t, status, resp.StatusCode, "error %q", err)
+				assert.NoError(t, resp.Body.Close())
+			}
+		}
 	}
 }
 
