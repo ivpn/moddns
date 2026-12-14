@@ -6,6 +6,22 @@ See README.md on this branch for the full format and publishing guide.
 -->
 
 ---
+id: 2026-12-backup-codes-stale-blocklists
+category: security
+severity: info
+title: 2FA backup code improvements and stale blocklist labels
+published_at: 2026-12-14
+link: https://github.com/ivpn/moddns/releases/tag/v0.9.0
+---
+Three key updates:
+
+1. We improved how 2FA backup codes are protected. If you see the backup codes warning banner, we strongly recommend generating a new set in [Account Preferences](https://app.moddns.net/account-preferences). Your current codes and authenticator app keep working.
+
+2. Security-related changes, such as 2FA settings, backup codes or logging out other devices, now ask for your password or a passkey.
+
+3. Blocklists that haven't updated for longer than usual are now marked as Stale. These lists keep working and stay enabled, and we remove the label once the list updates. [More in the FAQ](https://app.moddns.net/faq#stale-blocklists).
+
+---
 id: 2026-11-opt-in-statistics
 category: feature
 severity: info
