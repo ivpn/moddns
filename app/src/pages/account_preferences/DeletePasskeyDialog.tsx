@@ -7,15 +7,17 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { DialogActions } from "@/components/dialogs/DialogLayout";
-import VerifyIdentityFields, { type IdentityVerification } from "@/components/dialogs/VerifyIdentityFields";
+import VerifyIdentityFields from "@/components/dialogs/VerifyIdentityFields";
+import { useIdentityVerification } from "@/hooks/useIdentityVerification";
 import { beginPasskeyDeleteReauth } from "@/lib/webauthn";
 import { useAppStore } from "@/store/general";
-import { useCallback, useState, type JSX } from "react";
+import { type JSX } from "react";
 
 interface DeletePasskeyDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    onConfirm: (verification: IdentityVerification) => void;
+    /** Deletes the passkey with a token from `reauthToken`; throws when it was not deleted. */
+    onConfirm: (reauthToken: () => Promise<string>) => Promise<void>;
     loading?: boolean;
     passkeyName?: string;
 }
@@ -28,10 +30,14 @@ export default function DeletePasskeyDialog({
     passkeyName = "passkey",
 }: DeletePasskeyDialogProps): JSX.Element {
     const account = useAppStore(s => s.account);
-    const [verification, setVerification] = useState<IdentityVerification | null>(null);
-    const onVerificationChange = useCallback((v: IdentityVerification | null) => setVerification(v), []);
-    const handleConfirm = () => {
-        if (verification) onConfirm(verification);
+    const { verification, onChange: onVerificationChange, passkeyResetKey, codeResetKey, requestFailed, reauthToken } = useIdentityVerification(open);
+    const confirm = async () => {
+        if (!verification) return;
+        try {
+            await onConfirm(() => reauthToken('passkey_delete'));
+        } catch (err) {
+            requestFailed(err);
+        }
     };
 
     return (
@@ -52,6 +58,8 @@ export default function DeletePasskeyDialog({
                         open={open}
                         beginPasskeyReauth={beginPasskeyDeleteReauth}
                         onChange={onVerificationChange}
+                        passkeyResetKey={passkeyResetKey}
+                        codeResetKey={codeResetKey}
                         disabled={loading}
                     />
                 </div>
@@ -70,7 +78,7 @@ export default function DeletePasskeyDialog({
                         variant="default"
                         size="lg"
                         className="flex-1 min-w-32 bg-[var(--tailwind-colors-red-600)] text-white hover:bg-[var(--tailwind-colors-red-400)]"
-                        onClick={handleConfirm}
+                        onClick={() => void confirm()}
                         disabled={loading || !verification}
                     >
                         {loading ? "Deleting..." : "Delete passkey"}

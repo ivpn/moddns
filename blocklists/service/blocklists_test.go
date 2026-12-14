@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ivpn/dns/blocklists/config"
 	"github.com/ivpn/dns/blocklists/internal/extractor"
@@ -150,6 +151,7 @@ type fakeStore struct {
 	deletedMeta    []map[string]any
 	deletedContent []map[string]any
 	upserted       []model.BlocklistMetadata
+	backfilled     []model.BlocklistMetadata
 	deleteErr      error
 }
 
@@ -172,6 +174,21 @@ func (f *fakeStore) Delete(_ context.Context, filter map[string]any) error {
 		return f.deleteErr
 	}
 	f.deletedContent = append(f.deletedContent, filter)
+	return nil
+}
+
+// BackfillFreshness applies like the Mongo filter: only to metadata without a
+// content hash.
+func (f *fakeStore) BackfillFreshness(_ context.Context, blocklistID string, contentChangedAt time.Time, staleAfterDays int) error {
+	f.backfilled = append(f.backfilled, model.BlocklistMetadata{BlocklistID: blocklistID, ContentChangedAt: contentChangedAt, StaleAfterDays: staleAfterDays})
+	for i := range f.metadata {
+		if f.metadata[i].BlocklistID == blocklistID && f.metadata[i].ContentHash == "" {
+			if !contentChangedAt.IsZero() {
+				f.metadata[i].ContentChangedAt = contentChangedAt
+			}
+			f.metadata[i].StaleAfterDays = staleAfterDays
+		}
+	}
 	return nil
 }
 func (f *fakeStore) DeleteMetadata(_ context.Context, filter map[string]any) error {

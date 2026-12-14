@@ -4,6 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { ExternalLinkIcon } from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
+import StaleBadge from "./StaleBadge";
+import { blocklistDescriptionLayout } from "./staleness";
+import { formatEntries } from "./formatEntries";
 
 interface BlocklistCardProps {
     title: string;
@@ -17,6 +20,9 @@ interface BlocklistCardProps {
     logoSrc?: string;
     /** Wordmark logos render at a fixed height with variable width instead of a square. */
     logoWide?: boolean;
+    stale?: boolean;
+    /** When the content last changed; dates the Stale tooltip. */
+    staleSince?: string;
 }
 
 const BlocklistCard: React.FC<BlocklistCardProps> = ({
@@ -30,7 +36,12 @@ const BlocklistCard: React.FC<BlocklistCardProps> = ({
     homepage,
     logoSrc,
     logoWide = false,
+    stale = false,
+    staleSince,
 }) => {
+    const entryCount = Number(entries ?? 0);
+    const entriesLabel = formatEntries(entryCount);
+    const layout = blocklistDescriptionLayout(stale);
     return (
         <Card data-testid="blocklist-card" className="bg-transparent dark:bg-[var(--variable-collection-surface)] p-3 border border-[var(--tailwind-colors-slate-light-300)] dark:border-transparent rounded-[var(--tailwind-primitives-border-radius-rounded)] shadow-sm flex flex-col justify-between h-[196px] lg:h-[180px] w-full overflow-hidden">
             <CardContent className="p-0 flex flex-col justify-between h-full">
@@ -63,14 +74,22 @@ const BlocklistCard: React.FC<BlocklistCardProps> = ({
                             data-[state=checked]:[&>[data-slot=switch-thumb]]:translate-x-4"
                         />
                     </div>
-                    <div className="pt-2 font-text-xs-leading-5-normal text-[var(--tailwind-colors-slate-100)] text-xs h-[72px] overflow-hidden text-ellipsis [display:-webkit-box] [-webkit-line-clamp:3] [-webkit-box-orient:vertical] break-words hyphens-none">
-                        {description}
+                    <div className={`pt-2 ${layout.box}`}>
+                        <div className={`font-text-xs-leading-5-normal text-[var(--tailwind-colors-slate-100)] text-xs overflow-hidden text-ellipsis [display:-webkit-box] [-webkit-box-orient:vertical] break-words hyphens-none ${layout.clamp}`}>
+                            {description}
+                        </div>
                     </div>
                 </div>
-                <div className="mt-4 flex flex-col gap-1">
-                    {/* First row: entries (and updated inline only on >= xl); homepage button hidden here below xl */}
-                    <div className="flex items-center justify-end gap-2 xl:justify-between">
-                        <div className="hidden xl:flex items-center flex-shrink-0">
+                <div className="mt-4 flex flex-col gap-[11px]">
+                    {/* First row: entries (and updated inline only on >= lg); homepage button hidden here below lg.
+                        A Stale badge leads this row below lg and wraps onto its own line above it on >= lg. */}
+                    <div className="flex items-center justify-end gap-2 lg:justify-between lg:flex-wrap lg:gap-y-[11px]">
+                        {stale && (
+                            <div className="relative z-10 flex items-center mr-auto lg:basis-full">
+                                <StaleBadge since={staleSince} />
+                            </div>
+                        )}
+                        <div className="hidden lg:flex items-center h-4 flex-shrink-0">
                             <Tooltip content={homepage || "Open homepage"} maxWidthClassName="max-w-[280px] md:max-w-[320px]" side="right" align="center" shiftY={-25}>
                                 <Button
                                     variant="ghost"
@@ -86,15 +105,15 @@ const BlocklistCard: React.FC<BlocklistCardProps> = ({
                                 </Button>
                             </Tooltip>
                         </div>
-                        <div className="flex items-center text-xs text-[var(--tailwind-colors-slate-200)] min-w-0 flex-1 justify-end gap-2">
-                            <span className="truncate translate-y-[6px] xl:translate-y-0" title={`${entries} entries`}>{entries} entries</span>
-                            <div className="hidden xl:block h-3 w-px bg-[var(--tailwind-colors-slate-400)]" />
-                            <span className="hidden xl:inline truncate" title={`Updated ${updated}`}>Updated {updated}</span>
+                        <div className="flex items-center self-end lg:self-center text-xs text-[var(--tailwind-colors-slate-200)] min-w-0 flex-1 justify-end gap-2">
+                            <span className="shrink-0 whitespace-nowrap" title={`${entryCount.toLocaleString("en-US")} entries`}>{entriesLabel} entries</span>
+                            <div className="hidden lg:block h-3 w-px bg-[var(--tailwind-colors-slate-400)]" />
+                            <span className="hidden lg:inline truncate" title={`Updated ${updated}`}>Updated {updated}</span>
                         </div>
                     </div>
-                    {/* Second row: homepage button + Updated for mobile/tablet (below xl) */}
-                    <div className="flex items-center justify-between xl:hidden text-xs text-[var(--tailwind-colors-slate-200)] leading-tight">
-                        <div className="flex items-center">
+                    {/* Second row: homepage button + Updated for mobile/tablet (below lg) */}
+                    <div className="flex items-center justify-between lg:hidden text-xs text-[var(--tailwind-colors-slate-200)]">
+                        <div className="flex items-center h-4">
                             <Tooltip content={homepage || "Open homepage"} maxWidthClassName="max-w-[240px] md:max-w-[300px]" side="top" align="start">
                                 <Button
                                     variant="ghost"

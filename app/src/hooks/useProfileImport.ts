@@ -4,13 +4,12 @@ import API from '@/api/api';
 import type { ModelExportEnvelope } from '@/api/client/api';
 import { RequestsImportRequestModeEnum } from '@/api/client/api';
 import { importErrorMessage } from '@/lib/importExportErrors';
+import { ReauthCodeUsedError } from '@/lib/reauth';
 
 export interface ImportProfilesInput {
   payload: ModelExportEnvelope;
-  currentPassword?: string;
-  reauthToken?: string;
-  /** 6-digit TOTP code — forwarded only when password method is used and 2FA is enabled. */
-  otp?: string;
+  /** Returns the reauth token for profile_import (see useIdentityVerification). */
+  reauthToken: () => Promise<string>;
 }
 
 export interface ImportResult {
@@ -34,22 +33,14 @@ export function useProfileImport(): {
     setIsImporting(true);
     setResult(null);
     try {
-      // Forward OTP as x-mfa-code header only when password method is active and a code is provided.
-      // Passkey reauth already satisfies the second factor — no OTP needed in that path.
-      const axiosOptions: import('axios').RawAxiosRequestConfig = {};
-      if (input.currentPassword !== undefined && input.otp) {
-        axiosOptions.headers = { 'x-mfa-code': input.otp };
-      }
-
+      const token = await input.reauthToken();
       const response = await API.Client.profilesApi.apiV1ProfilesImportPost(
         'confirm',
         {
           mode: RequestsImportRequestModeEnum.CreateNew,
           payload: input.payload,
-          ...(input.currentPassword !== undefined && { current_password: input.currentPassword }),
-          ...(input.reauthToken !== undefined && { reauth_token: input.reauthToken }),
+          reauth_token: token,
         },
-        axiosOptions,
       );
 
       const importResult: ImportResult = {
@@ -64,7 +55,7 @@ export function useProfileImport(): {
       const status = axiosError.response?.status;
       const serverError = axiosError.response?.data?.error;
 
-      toast.error(importErrorMessage(status, serverError));
+      toast.error(error instanceof ReauthCodeUsedError ? error.message : importErrorMessage(status, serverError));
       throw error;
     } finally {
       setIsImporting(false);

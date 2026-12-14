@@ -86,7 +86,9 @@ The **extractor is selected by the `blocklist_id` prefix**
 Key source fields: `blocklist_id` (required, routes the extractor), `name`,
 `description`, `source_url`, `kind` (`general`/`category`/`security`),
 `category` (e.g. `gambling`, only when `kind=category`), `intensity`, `default`,
-`schedule` (cron). See any file under
+`schedule` (cron), `stale_after_days` (how long the content may stay unchanged
+before the list counts as stale; set it from the source's normal update cadence,
+default 90). See any file under
 `sources/` for a complete example.
 
 The authoritative behaviour spec is
@@ -115,6 +117,8 @@ All metrics are labelled by `source` (the `blocklist_id`).
 | `blocklists_domains_extracted` | Gauge | `source` | Validated domains published in the last update |
 | `blocklists_source_declared_entries` | Gauge | `source` | Entry count the source reports — header value, or the service's own non-comment line count when no header is present (a divergence signal against `domains_extracted`) |
 | `blocklists_last_success_timestamp_seconds` | Gauge | `source` | Unix time of the last successful update |
+| `blocklists_source_content_changed_timestamp_seconds` | Gauge | `source` | Unix time the published content (domains or exceptions) last changed, from a content hash; seeded from the upstream header date on first sight. Exported by every instance, also on `fresh` skips |
+| `blocklists_source_stale_after_seconds` | Gauge | `source` | The source's `stale_after_days` in seconds: how long its content may stay unchanged before it counts as stale |
 | `blocklists_download_bytes` | Gauge | `source` | Bytes downloaded in the last update |
 | `blocklists_validation_rejected_total` | Counter | `source`, `reason` (`empty`/`shrink`/`scan_error`/`truncated`) | Swaps rejected by the validation gate |
 | `blocklists_refresh_skipped_total` | Counter | `source`, `reason` (`fresh`/`lock_held`) | Refreshes skipped without downloading — the normal steady state on a multi-instance deployment |
@@ -122,11 +126,16 @@ All metrics are labelled by `source` (the `blocklist_id`).
 
 **Recommended alerts:**
 
-- *Stale list* — `time() - max by (source) (blocklists_last_success_timestamp_seconds)`
+- *Updater not publishing* - `time() - max by (source) (blocklists_last_success_timestamp_seconds)`
   exceeds a threshold (e.g. a few hours). This is the primary signal for a wedged
   updater. The `max by (source)` across instances is required: each instance's gauge
   only advances on the ticks it wins, so a single instance's series going stale is
   normal, but the cluster-wide maximum going stale means nobody is updating.
+- *Stale upstream content* - `time() - max by (source) (blocklists_source_content_changed_timestamp_seconds)
+  > max by (source) (blocklists_source_stale_after_seconds)`. The upstream keeps serving
+  the same list for longer than is normal for that source. Not an outage: the list
+  still works and the app shows it as Stale. It needs a person to decide whether the
+  source is still worth shipping.
 - *Silent lock failures* — `rate(blocklists_lock_errors_total[1h]) > 0` means
   refreshes are being skipped because the lock cannot be acquired (Redis
   trouble), which the stale-list alert would otherwise surface only hours later.

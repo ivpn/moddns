@@ -119,10 +119,12 @@ func (s *Service) ProcessBlocklist(metadata model.BlocklistMetadata) (*model.Blo
 	s.Metrics.RecordDuration(source, time.Since(start))
 	if err != nil {
 		s.Metrics.RecordUpdate(source, metrics.StatusFailure)
+		s.afterFailedRefresh(metadata)
 		return nil, err
 	}
 	s.Metrics.RecordUpdate(source, metrics.StatusSuccess)
 	s.Metrics.SetLastSuccess(source, time.Now())
+	s.exportContentAge(*result)
 	return result, nil
 }
 
@@ -289,12 +291,15 @@ func (s *Service) processBlocklist(metadata model.BlocklistMetadata) (*model.Blo
 		return nil, err
 	}
 
+	now := time.Now().UTC()
+	metadata.ContentHash = contentHash(validated, exceptions)
+	metadata.ContentChangedAt = nextContentChange(singleOrNil(existingMetadata), metadata.ContentHash, lastModified, now)
 	metadata.LastModified = lastModified
 	metadata.Version = version
 	metadata.Entries = totalDomains
 	metadata.ExceptionEntries = len(exceptions)
 	metadata.Type = model.BlocklistTypePublic
-	metadata.UpdatedAt = time.Now().UTC()
+	metadata.UpdatedAt = now
 
 	// Remove old blocklist contents before the metadata upsert: updated_at
 	// asserts the refresh fully completed, so a failed cleanup must fail the

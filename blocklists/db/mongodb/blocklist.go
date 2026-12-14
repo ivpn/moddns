@@ -3,6 +3,7 @@ package mongodb
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/ivpn/dns/blocklists/model"
 	"github.com/rs/zerolog/log"
@@ -47,6 +48,30 @@ func (r *BlocklistRepository) UpsertMetadata(ctx context.Context, blocklist mode
 	}
 	log.Debug().Str("component", "mongoDB").Interface("result", res).Msg("Upserted blocklist")
 	return nil
+}
+
+// backfillFreshnessUpdate builds the BackfillFreshness filter and update. The
+// filter matches only metadata whose content_hash is missing or empty, so a
+// publish by another instance (which always writes a hash) is never
+// overwritten; a zero contentChangedAt leaves that field unset.
+func backfillFreshnessUpdate(blocklistID string, contentChangedAt time.Time, staleAfterDays int) (bson.D, bson.D) {
+	filter := bson.D{
+		{Key: "blocklist_id", Value: blocklistID},
+		{Key: "content_hash", Value: bson.D{{Key: "$in", Value: bson.A{nil, ""}}}},
+	}
+	set := bson.D{{Key: "stale_after_days", Value: staleAfterDays}}
+	if !contentChangedAt.IsZero() {
+		set = append(set, bson.E{Key: "content_changed_at", Value: contentChangedAt.UTC()})
+	}
+	return filter, bson.D{{Key: "$set", Value: set}}
+}
+
+// BackfillFreshness sets the freshness fields of metadata published before
+// they existed (spec K10).
+func (r *BlocklistRepository) BackfillFreshness(ctx context.Context, blocklistID string, contentChangedAt time.Time, staleAfterDays int) error {
+	filter, update := backfillFreshnessUpdate(blocklistID, contentChangedAt, staleAfterDays)
+	_, err := r.blocklistsMetadataCollection.UpdateOne(ctx, filter, update)
+	return err
 }
 
 // Upsert creates or updates a blocklist content in the blocklists collection

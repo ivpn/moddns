@@ -78,6 +78,12 @@ type Updates interface {
 	SetRulesSkipped(source, reason string, n int)
 	// SetLastSuccess records the wall-clock time of the last successful swap for a source.
 	SetLastSuccess(source string, ts time.Time)
+	// SetContentChanged records when the source's published content last
+	// changed (content hash, spec K1-K5), as opposed to when it was fetched.
+	SetContentChanged(source string, ts time.Time)
+	// SetStaleAfter records how long the source's content may stay unchanged
+	// before it counts as stale (stale_after_days).
+	SetStaleAfter(source string, d time.Duration)
 	// RecordDownloadBytes records the number of bytes downloaded for a source.
 	RecordDownloadBytes(source string, n int64)
 	// RecordValidationRejected counts a rejected swap by source and reason.
@@ -106,6 +112,8 @@ func (NoopUpdates) SetDeclaredEntries(string, int)          {}
 func (NoopUpdates) SetExceptionsExtracted(string, int)      {}
 func (NoopUpdates) SetRulesSkipped(string, string, int)     {}
 func (NoopUpdates) SetLastSuccess(string, time.Time)        {}
+func (NoopUpdates) SetContentChanged(string, time.Time)     {}
+func (NoopUpdates) SetStaleAfter(string, time.Duration)     {}
 func (NoopUpdates) RecordDownloadBytes(string, int64)       {}
 func (NoopUpdates) RecordValidationRejected(string, string) {}
 func (NoopUpdates) RecordRetry(string)                      {}
@@ -121,6 +129,8 @@ type PromUpdates struct {
 	rulesSkipped      *prometheus.GaugeVec
 	exceptionsCount   *prometheus.GaugeVec
 	lastSuccess       *prometheus.GaugeVec
+	contentChanged    *prometheus.GaugeVec
+	staleAfter        *prometheus.GaugeVec
 	downloadBytes     *prometheus.GaugeVec
 	validationRejects *prometheus.CounterVec
 	downloadRetries   *prometheus.CounterVec
@@ -160,6 +170,14 @@ func NewPromUpdates(reg prometheus.Registerer) *PromUpdates {
 			Name: "blocklists_last_success_timestamp_seconds",
 			Help: "Unix timestamp of the last successful blocklist update by source.",
 		}, []string{"source"}),
+		contentChanged: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "blocklists_source_content_changed_timestamp_seconds",
+			Help: "Unix timestamp of the last change to the published content (domain or exception set) by source. Alert when time() minus this exceeds blocklists_source_stale_after_seconds.",
+		}, []string{"source"}),
+		staleAfter: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "blocklists_source_stale_after_seconds",
+			Help: "How long a source's content may stay unchanged before it counts as stale (stale_after_days), by source.",
+		}, []string{"source"}),
 		downloadBytes: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: "blocklists_download_bytes",
 			Help: "Number of bytes downloaded in the last update by source.",
@@ -189,6 +207,8 @@ func NewPromUpdates(reg prometheus.Registerer) *PromUpdates {
 		m.rulesSkipped,
 		m.exceptionsCount,
 		m.lastSuccess,
+		m.contentChanged,
+		m.staleAfter,
 		m.downloadBytes,
 		m.validationRejects,
 		m.downloadRetries,
@@ -224,6 +244,16 @@ func (m *PromUpdates) SetRulesSkipped(source, reason string, n int) {
 
 func (m *PromUpdates) SetLastSuccess(source string, ts time.Time) {
 	m.lastSuccess.WithLabelValues(source).Set(float64(ts.Unix()))
+}
+
+// SetContentChanged implements Updates.
+func (m *PromUpdates) SetContentChanged(source string, ts time.Time) {
+	m.contentChanged.WithLabelValues(source).Set(float64(ts.Unix()))
+}
+
+// SetStaleAfter implements Updates.
+func (m *PromUpdates) SetStaleAfter(source string, d time.Duration) {
+	m.staleAfter.WithLabelValues(source).Set(d.Seconds())
 }
 
 func (m *PromUpdates) RecordDownloadBytes(source string, n int64) {

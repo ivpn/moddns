@@ -1,4 +1,5 @@
 import type { ModelBlocklist } from "@/api/client/api";
+import { mostRecentContentUpdate } from "./staleness";
 
 /**
  * Presentation grouping for the Hagezi Native Tracker lists.
@@ -106,7 +107,7 @@ export function nativeCardVisible({ items, enabled, filterValue, searchTerm }: N
 export interface NativeSummary {
     enabledCount: number;
     totalEntries: number;
-    /** Most recent `last_modified` across the group, or "" when none is known. */
+    /** Most recent content change across the group, or "" when none is known. */
     mostRecent: string;
 }
 
@@ -114,13 +115,9 @@ export function nativeSummary(items: ModelBlocklist[], enabled: Iterable<string>
     const enabledSet = enabled instanceof Set ? enabled : new Set(enabled);
     let enabledCount = 0;
     let totalEntries = 0;
-    let mostRecent = "";
     for (const bl of items) {
         if (enabledSet.has(bl.blocklist_id)) enabledCount++;
         if (typeof bl.entries === "number") totalEntries += bl.entries;
-        if (bl.last_modified && (!mostRecent || new Date(bl.last_modified) > new Date(mostRecent))) {
-            mostRecent = bl.last_modified;
-        }
     }
-    return { enabledCount, totalEntries, mostRecent };
+    return { enabledCount, totalEntries, mostRecent: mostRecentContentUpdate(items) };
 }

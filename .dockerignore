@@ -10,7 +10,6 @@ dev/
 
 # CI/CD and tooling config
 .github/
-.releaserc
 
 # Compose files
 compose*.yml

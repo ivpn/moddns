@@ -1,0 +1,246 @@
+# Dependabot version updates: weekly grouped PRs per ecosystem entry.
+#
+# Version updates run as soon as this file is on the default branch (develop).
+# Security updates (PRs for open Dependabot alerts) are a separate repository
+# setting; once it is on, the groups below marked `applies-to:
+# security-updates` bundle those PRs per entry instead of one PR per alert.
+#
+# Dependabot labels its PRs "dependencies" (plus the ecosystem label) and
+# creates those labels on first use.
+#
+# Grouping: minor/patch bumps go into one weekly PR per entry, across all of
+# its directories; major bumps are left out of the group so they still arrive
+# individually and get reviewed on their own. Go modules split this further;
+# see their entry.
+#
+# Go modules are vendored with `go mod vendor` in CI (see go.yml), not
+# committed to git, so a gomod PR needs no extra manual vendoring step.
+# api/, proxy/, blocklists/ and dnscheck/ all
+# `replace github.com/ivpn/dns/libs => ../libs`, so the Go modules share one
+# multi-directory entry (see below) and go.yml re-runs the full Go suite on a
+# libs/ change.
+
+version: 2
+
+updates:
+  # --- GitHub Actions ---------------------------------------------------
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      actions-minor-patch:
+        update-types: ["minor", "patch"]
+      actions-deps:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # --- Docker base images -------------------------------------------------
+  # One entry covering every production Dockerfile; `directories:` (plural)
+  # accepts an explicit list of paths, not just globs.
+  - package-ecosystem: "docker"
+    directories:
+      - "/api"
+      - "/proxy"
+      - "/blocklists"
+      - "/dnscheck"
+      - "/app"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      docker-minor-patch:
+        update-types: ["minor", "patch"]
+      docker-deps:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # --- Go modules ----------------------------------------------------------
+  # One entry for all five modules, so a grouped PR bumps a shared dependency
+  # in libs/ and in every consumer at once. Consumers build libs/ through a
+  # local `replace`, and their go.mod must require at least the versions libs/
+  # requires (module graph pruning, Go 1.17+); a libs/-only bump would leave
+  # them inconsistent and `go mod vendor` fails with "go mod tidy" needed.
+  #
+  # Version updates cover direct dependencies only (the default); indirect
+  # ones move with the direct dependency that requires them. Version-update
+  # groups (keep the go-core and go-webauthn patterns in sync in every
+  # group that lists them):
+  # - go-core: DNS stack, MongoDB driver and Redis client, one PR per
+  #   dependency (patch included), so each gets its own proxy benchmarks or
+  #   migration review.
+  #   Dependabot evaluates `group-by` groups after plain ones, so go-patch and
+  #   go-minor exclude the go-core patterns explicitly.
+  # - go-webauthn: go-webauthn and descope/virtualwebauthn (minor and patch)
+  #   in one PR. virtualwebauthn v1.0.4+ requires go-webauthn >= v0.15, so a
+  #   virtualwebauthn bump in go-patch would otherwise pull go-webauthn along
+  #   unreviewed. go-patch and go-minor exclude these patterns too.
+  # - go-patch: every other patch bump, one weekly PR.
+  # - go-minor: every other minor bump, one PR per dependency. For v0 modules
+  #   Dependabot counts 0.x -> 0.y as minor, and those often break the API.
+  # `cooldown` waits a week before proposing a new release; security updates
+  # are not delayed.
+  #
+  # Security-update groups: the DNS stack (as in go-core), the MongoDB driver,
+  # Fiber and WebAuthn each get their own PR across every module using them;
+  # everything else shares go-deps. Security groups ignore `group-by`, so
+  # go-deps excludes the others by pattern (keep the two lists in sync).
+  # Security updates also bump vulnerable indirect dependencies: `allow`
+  # dependency-type is not applied to them, and no group rule can tell direct
+  # from indirect.
+  - package-ecosystem: "gomod"
+    directories:
+      - "/libs"
+      - "/api"
+      - "/proxy"
+      - "/blocklists"
+      - "/dnscheck"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    # One weekly run opens a PR per go-core and go-minor dependency.
+    open-pull-requests-limit: 20
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      go-adguard:
+        applies-to: security-updates
+        patterns: ["github.com/AdguardTeam/*"]
+      go-miekg-dns:
+        applies-to: security-updates
+        patterns: ["github.com/miekg/dns"]
+      go-quic:
+        applies-to: security-updates
+        patterns: ["github.com/quic-go/*"]
+      go-mongo:
+        applies-to: security-updates
+        patterns: ["go.mongodb.org/mongo-driver*"]
+      go-fiber:
+        applies-to: security-updates
+        patterns: ["github.com/gofiber/fiber*"]
+      go-webauthn-security:
+        applies-to: security-updates
+        patterns:
+          - "github.com/go-webauthn/*"
+          - "github.com/descope/virtualwebauthn"
+      go-deps:
+        applies-to: security-updates
+        patterns: ["*"]
+        exclude-patterns:
+          - "github.com/AdguardTeam/*"
+          - "github.com/miekg/dns"
+          - "github.com/quic-go/*"
+          - "go.mongodb.org/mongo-driver*"
+          - "github.com/gofiber/fiber*"
+          - "github.com/go-webauthn/*"
+          - "github.com/descope/virtualwebauthn"
+      go-core:
+        patterns:
+          - "github.com/AdguardTeam/*"
+          - "github.com/miekg/dns"
+          - "github.com/quic-go/*"
+          - "go.mongodb.org/mongo-driver*"
+          - "github.com/redis/go-redis*"
+        update-types: ["minor", "patch"]
+        group-by: dependency-name
+      go-webauthn:
+        patterns:
+          - "github.com/go-webauthn/*"
+          - "github.com/descope/virtualwebauthn"
+        update-types: ["minor", "patch"]
+      go-patch:
+        update-types: ["patch"]
+        exclude-patterns:
+          - "github.com/AdguardTeam/*"
+          - "github.com/miekg/dns"
+          - "github.com/quic-go/*"
+          - "go.mongodb.org/mongo-driver*"
+          - "github.com/redis/go-redis*"
+          - "github.com/go-webauthn/*"
+          - "github.com/descope/virtualwebauthn"
+      go-minor:
+        update-types: ["minor"]
+        group-by: dependency-name
+        exclude-patterns:
+          - "github.com/AdguardTeam/*"
+          - "github.com/miekg/dns"
+          - "github.com/quic-go/*"
+          - "go.mongodb.org/mongo-driver*"
+          - "github.com/redis/go-redis*"
+          - "github.com/go-webauthn/*"
+          - "github.com/descope/virtualwebauthn"
+
+  # --- Frontend (npm) ------------------------------------------------------
+  # Version-update groups (npm-patch excludes the family patterns; keep them in
+  # sync):
+  # - npm-radix, npm-tailwind: packages released together move together, in
+  #   one PR per family (minor and patch).
+  # - npm-patch: every other patch bump, one weekly PR. axios is excluded, so
+  #   every axios release arrives as its own PR.
+  # - Every other minor bump is left ungrouped, so it arrives as its own PR.
+  #   For 0.x packages Dependabot counts 0.x -> 0.y as minor, and those often
+  #   break the API.
+  # Security-update groups: axios (the generated API client) gets its own PR,
+  # everything else shares npm-deps.
+  # `cooldown` waits a week before proposing a new release; security updates
+  # are not delayed.
+  - package-ecosystem: "npm"
+    directory: "/app"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      npm-radix:
+        patterns: ["@radix-ui/*"]
+        update-types: ["minor", "patch"]
+      npm-tailwind:
+        patterns: ["tailwindcss", "@tailwindcss/vite"]
+        update-types: ["minor", "patch"]
+      npm-patch:
+        update-types: ["patch"]
+        exclude-patterns:
+          - "@radix-ui/*"
+          - "tailwindcss"
+          - "@tailwindcss/vite"
+          - "axios"
+      npm-axios:
+        applies-to: security-updates
+        patterns: ["axios"]
+      npm-deps:
+        applies-to: security-updates
+        patterns: ["*"]
+        exclude-patterns: ["axios"]
+
+  # --- E2E test tooling (pip) ----------------------------------------------
+  # Test-only dependencies, never shipped in an image, but they carry most of
+  # the open Dependabot alerts, so they get the same weekly grouped PRs.
+  - package-ecosystem: "pip"
+    directories:
+      - "/tests"
+      - "/tests/moddns_client"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      pip-minor-patch:
+        update-types: ["minor", "patch"]
+      pip-deps:
+        applies-to: security-updates
+        patterns: ["*"]

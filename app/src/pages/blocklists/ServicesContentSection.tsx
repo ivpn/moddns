@@ -39,7 +39,8 @@ export default function ServicesContentSection({ restricted = false }: { restric
     const [searchValue, setSearchValue] = useState("");
     const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
-    const blockedServices = activeProfile?.settings?.privacy?.services ?? [];
+    const profileServices = activeProfile?.settings?.privacy?.services;
+    const blockedServices = useMemo(() => profileServices ?? [], [profileServices]);
 
     useEffect(() => {
         let isActive = true;

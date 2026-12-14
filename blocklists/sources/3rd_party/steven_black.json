@@ -9,6 +9,7 @@
     "kind": "general",
     "intensity": ["basic", "comprehensive", "restrictive"],
     "tags": ["steven_black", "basic", "ads", "malware"],
-    "schedule": "32 * * * *"
+    "schedule": "32 * * * *",
+    "stale_after_days": 30
   }
 ]

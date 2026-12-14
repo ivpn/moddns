@@ -18,9 +18,22 @@ interface AppState {
   setActiveProfile: (profile: ModelProfile | null) => void;
   profiles: ModelProfile[];
   setProfiles: (profiles: ModelProfile[]) => void;
+  // The profile list could not be loaded and none is held; distinguishes that from an account without profiles.
+  profilesLoadFailed: boolean;
+  setProfilesLoadFailed: (failed: boolean) => void;
+  // Number of profile list loads in progress while none is held; the header shows a placeholder meanwhile.
+  profilesLoading: number;
+  // Counts a load; the returned function ends it once, and not at all after a logout reset the count.
+  startProfilesLoad: () => () => void;
+  // Counts presses of the page's Retry; parts of the page with a failed load of their own reload on a change.
+  retryRequests: number;
+  requestRetry: () => void;
   restoreActiveProfile: (profiles: ModelProfile[]) => void;
   account: ModelAccount | null;
   setAccount: (account: ModelAccount | null) => void;
+  // The account could not be loaded and none is held.
+  accountLoadFailed: boolean;
+  setAccountLoadFailed: (failed: boolean) => void;
   rightPanelOpen: boolean;
   setRightPanelOpen: (isOpen: boolean) => void;
   connectionStatusVisible: boolean;
@@ -29,6 +42,8 @@ interface AppState {
   setVerificationBannerDismissed: (dismissed: boolean) => void;
   blocklistsAlertDismissed: boolean; // persisted dismissal of the blocklists alert
   setBlocklistsAlertDismissed: (dismissed: boolean) => void;
+  staleBlocklistsBannerDismissed: boolean; // persisted dismissal of the Stale blocklists notice; per device, not per account
+  setStaleBlocklistsBannerDismissed: (dismissed: boolean) => void;
   customRulesAlertDismissed: boolean; // persisted dismissal of the custom rules alert
   setCustomRulesAlertDismissed: (dismissed: boolean) => void;
   logsExpandHintDismissed: boolean; // persisted dismissal of the one-time "tap a row" logs hint
@@ -38,6 +53,9 @@ interface AppState {
   // Sorted ids of the unverified passkeys whose verification banner was closed; account-scoped.
   passkeyBannerDismissedKey: string | null;
   setPasskeyBannerDismissedKey: (key: string | null) => void;
+  // The legacy backup-codes banner was closed; account-scoped, so it shows again after the next sign-in.
+  legacyBackupCodesBannerDismissed: boolean;
+  setLegacyBackupCodesBannerDismissed: (dismissed: boolean) => void;
   subscriptionStatus: string | null;
   setSubscriptionStatus: (status: string | null) => void;
   // Legacy pre-0.1.8 enum surfaced from the API; "Managed" gates the
@@ -72,12 +90,14 @@ const partialize = (state: AppState) => ({
   activeProfileId: state.activeProfile?.id ?? state.activeProfileId,
   verificationBannerDismissed: state.verificationBannerDismissed,
   blocklistsAlertDismissed: state.blocklistsAlertDismissed,
+  staleBlocklistsBannerDismissed: state.staleBlocklistsBannerDismissed,
   customRulesAlertDismissed: state.customRulesAlertDismissed,
   connectionStatusVisible: state.connectionStatusVisible,
   announcementsLastSeenAt: state.announcementsLastSeenAt,
   customRulesCollapsed: state.customRulesCollapsed,
   logsExpandHintDismissed: state.logsExpandHintDismissed,
   passkeyBannerDismissedKey: state.passkeyBannerDismissedKey,
+  legacyBackupCodesBannerDismissed: state.legacyBackupCodesBannerDismissed,
 });
 type PersistedState = ReturnType<typeof partialize>;
 
@@ -85,9 +105,13 @@ const accountState = {
   activeProfile: null,
   activeProfileId: null,
   profiles: [],
+  profilesLoadFailed: false,
+  profilesLoading: 0,
   account: null,
+  accountLoadFailed: false,
   passkeys: [],
   passkeyBannerDismissedKey: null,
+  legacyBackupCodesBannerDismissed: false,
   subscriptionStatus: null,
   subscriptionType: null,
   subscriptionDeletionScheduled: false,
@@ -109,7 +133,21 @@ export const useAppStore = create<AppState>()(
             : s.profiles,
         }));
       },
-      setProfiles: (profiles) => set({ profiles }),
+      // A stored list is a loaded list, so it also ends any earlier load failure.
+      setProfiles: (profiles) => set({ profiles, profilesLoadFailed: false }),
+      setProfilesLoadFailed: (failed) => set({ profilesLoadFailed: failed }),
+      startProfilesLoad: () => {
+        const epoch = get().authEpoch;
+        let ended = false;
+        set((s) => ({ profilesLoading: s.profilesLoading + 1 }));
+        return () => {
+          if (ended || get().authEpoch !== epoch) return;
+          ended = true;
+          set((s) => ({ profilesLoading: s.profilesLoading - 1 }));
+        };
+      },
+      retryRequests: 0,
+      requestRetry: () => set((s) => ({ retryRequests: s.retryRequests + 1 })),
       restoreActiveProfile: (profiles) => {
         const currentId = get().activeProfile?.id ?? get().activeProfileId;
         if (currentId && profiles.length > 0) {
@@ -125,7 +163,8 @@ export const useAppStore = create<AppState>()(
           set({ activeProfile: profiles[0], activeProfileId: profiles[0].id });
         }
       },
-      setAccount: (account) => set({ account }),
+      setAccount: (account) => set(account ? { account, accountLoadFailed: false } : { account }),
+      setAccountLoadFailed: (failed) => set({ accountLoadFailed: failed }),
       rightPanelOpen: false,
       setRightPanelOpen: (isOpen) => set({ rightPanelOpen: isOpen }),
       connectionStatusVisible: true,
@@ -134,12 +173,15 @@ export const useAppStore = create<AppState>()(
       setVerificationBannerDismissed: (dismissed) => set({ verificationBannerDismissed: dismissed }),
       blocklistsAlertDismissed: false,
       setBlocklistsAlertDismissed: (dismissed) => set({ blocklistsAlertDismissed: dismissed }),
+      staleBlocklistsBannerDismissed: false,
+      setStaleBlocklistsBannerDismissed: (dismissed) => set({ staleBlocklistsBannerDismissed: dismissed }),
       customRulesAlertDismissed: false,
       setCustomRulesAlertDismissed: (dismissed) => set({ customRulesAlertDismissed: dismissed }),
       logsExpandHintDismissed: false,
       setLogsExpandHintDismissed: (dismissed) => set({ logsExpandHintDismissed: dismissed }),
       setPasskeys: (passkeys) => set({ passkeys }),
       setPasskeyBannerDismissedKey: (key) => set({ passkeyBannerDismissedKey: key }),
+      setLegacyBackupCodesBannerDismissed: (dismissed) => set({ legacyBackupCodesBannerDismissed: dismissed }),
       setSubscriptionStatus: (status) => set({ subscriptionStatus: status }),
       setSubscriptionType: (type) => set({ subscriptionType: type }),
       setSubscriptionDeletionScheduled: (scheduled) => set({ subscriptionDeletionScheduled: scheduled }),

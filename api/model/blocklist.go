@@ -28,6 +28,21 @@ type Blocklist struct {
 	Category     string             `json:"category" bson:"category"`   // category key (only when kind=category)
 	Intensity    []string           `json:"intensity" bson:"intensity"` // basic, comprehensive, restrictive
 	Default      bool               `json:"default" bson:"default"`     // default blocklist is enabled when profile is created
+	// When the list's content last changed; absent until it is known.
+	ContentChangedAt *time.Time `json:"content_changed_at,omitempty" bson:"content_changed_at,omitempty"`
+	// Days the content may stay unchanged before the list is marked stale.
+	StaleAfterDays int `json:"stale_after_days" bson:"stale_after_days"`
+	// True when the content has not changed for longer than stale_after_days.
+	Stale bool `json:"stale" bson:"-"`
+}
+
+// IsStale reports whether the content has stayed unchanged for longer than
+// the list's threshold. An unknown content time or threshold is not stale.
+func (b Blocklist) IsStale(now time.Time) bool {
+	if b.ContentChangedAt == nil || b.StaleAfterDays <= 0 {
+		return false
+	}
+	return now.Sub(*b.ContentChangedAt) > time.Duration(b.StaleAfterDays)*24*time.Hour
 }
 
 // MarshalJSON renders Tags and Intensity as empty JSON arrays ([]) instead of

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -9,9 +9,12 @@ import api from "@/api/api";
 import { addPasskeyToAccount, deletePasskey, isWebAuthnSupported } from "@/lib/webauthn";
 import DeletePasskeyDialog from "./DeletePasskeyDialog";
 import AddPasskeyDialog from "./AddPasskeyDialog";
-import type { IdentityVerification } from "@/components/dialogs/VerifyIdentityFields";
 import { useAppStore } from "@/store/general";
+import { reauthErrorMessage } from "@/lib/reauth";
 import type { ResponsesPasskey } from "@/api/client/api";
+import LoadErrorNotice from "@/components/errors/LoadErrorNotice";
+import { readWithRetry } from "@/lib/apiRetry";
+import { useReloadOnRetry } from "@/hooks/useReloadOnRetry";
 
 export default function PasskeySettings() {
     const passkeys = useAppStore(state => state.passkeys);
@@ -20,7 +23,9 @@ export default function PasskeySettings() {
     // Matches the API rule: the last passkey of an account without a password is its only sign-in method.
     const hasPassword = !Array.isArray(account?.auth_methods) || account.auth_methods.length === 0 || account.auth_methods.includes("password");
     const isOnlySignInMethod = !hasPassword && Array.isArray(passkeys) && passkeys.length <= 1;
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
+    // The list could not be loaded; shown instead of an empty list, which would read as "no passkeys".
+    const [loadFailed, setLoadFailed] = useState(false);
     const [registering, setRegistering] = useState(false);
     const [deletingId, setDeletingId] = useState<string | null>(null);
     const [webAuthnSupported, setWebAuthnSupported] = useState(false);
@@ -29,6 +34,8 @@ export default function PasskeySettings() {
     const [addDialogOpen, setAddDialogOpen] = useState(false);
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [passkeyToDelete, setPasskeyToDelete] = useState<{ id: string; name: string } | null>(null);
+    // Only the latest load may write; an earlier one can finish after it.
+    const loadSeq = useRef(0);
 
     useEffect(() => {
         // Check WebAuthn support
@@ -38,30 +45,29 @@ export default function PasskeySettings() {
     }, []);
 
     const loadPasskeys = async () => {
+        const epoch = useAppStore.getState().authEpoch;
+        const seq = ++loadSeq.current;
+        const current = () => seq === loadSeq.current && useAppStore.getState().authEpoch === epoch;
+        setLoading(true);
         try {
-            setLoading(true);
-            const response = await api.Client.authApi.apiV1WebauthnPasskeysGet();
-
-            if (response.data && Array.isArray(response.data)) {
-                setPasskeys(response.data as ResponsesPasskey[]);
-            } else {
-                setPasskeys([]);
-            }
-        } catch (err) {
-            // Narrow error shape cautiously
-            const e = err as { message?: string };
-            console.error('Failed to load passkeys:', e?.message || err);
-            toast.error("Failed to load passkeys");
-            setPasskeys([]); // Set empty array on error
+            const response = await readWithRetry((options) => api.Client.authApi.apiV1WebauthnPasskeysGet(options));
+            if (!current()) return;
+            setPasskeys(Array.isArray(response.data) ? response.data as ResponsesPasskey[] : []);
+            setLoadFailed(false);
+        } catch {
+            if (current()) setLoadFailed(true);
         } finally {
-            setLoading(false);
+            if (seq === loadSeq.current) setLoading(false);
         }
     };
 
-    const handleAddPasskey = async (verification: IdentityVerification) => {
+    useReloadOnRetry(loadFailed, () => { void loadPasskeys(); });
+
+    /** Throws when the passkey was not added, after telling the user why. */
+    const handleAddPasskey = async (reauthToken: () => Promise<string>): Promise<void> => {
         try {
             setRegistering(true);
-            await addPasskeyToAccount(verification);
+            await addPasskeyToAccount(reauthToken);
             setAddDialogOpen(false);
             toast.success("Passkey added successfully.");
 
@@ -70,6 +76,7 @@ export default function PasskeySettings() {
         } catch (err) {
             const e = err as { message?: string };
             toast.error(e?.message || "Failed to add passkey");
+            throw err;
         } finally {
             setRegistering(false);
         }
@@ -84,24 +91,23 @@ export default function PasskeySettings() {
         setDeleteDialogOpen(true);
     };
 
-    const confirmDeletePasskey = async (verification: IdentityVerification) => {
+    /** Throws when the passkey was not deleted, after telling the user why. */
+    const confirmDeletePasskey = async (reauthToken: () => Promise<string>): Promise<void> => {
         if (!passkeyToDelete) return;
 
         try {
             setDeletingId(passkeyToDelete.id);
-            await deletePasskey(passkeyToDelete.id, verification);
+            await deletePasskey(passkeyToDelete.id, await reauthToken());
+            setDeleteDialogOpen(false);
             toast.success("Passkey deleted successfully");
 
             // Reload passkeys list
             await loadPasskeys();
         } catch (err) {
-            const e = err as { response?: { data?: { error?: string } } };
-            console.error('Failed to delete passkey:', e);
-            toast.error(e.response?.data?.error || "Failed to delete passkey");
+            toast.error(reauthErrorMessage(err, "Failed to delete passkey"));
+            throw err;
         } finally {
             setDeletingId(null);
-            setDeleteDialogOpen(false);
-            setPasskeyToDelete(null);
         }
     };
 
@@ -142,7 +148,7 @@ export default function PasskeySettings() {
     }
 
     return (
-        <Card className="w-full bg-transparent dark:bg-[var(--variable-collection-surface)] border border-[var(--tailwind-colors-slate-light-300)] dark:border-transparent">
+        <Card data-testid="passkeys-card" className="w-full bg-transparent dark:bg-[var(--variable-collection-surface)] border border-[var(--tailwind-colors-slate-light-300)] dark:border-transparent">
             <CardContent>
                 <div className="flex flex-col gap-6 w-full">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between w-full gap-3 sm:gap-4">
@@ -158,7 +164,7 @@ export default function PasskeySettings() {
                         {/* Add new passkey button - right-aligned to match other sections */}
                         <Button
                             onClick={() => setAddDialogOpen(true)}
-                            disabled={registering}
+                            disabled={registering || loading || loadFailed}
                             className="h-auto min-h-11 lg:min-h-0 bg-[var(--tailwind-colors-rdns-600)] hover:bg-[var(--tailwind-colors-rdns-600)]/90 w-full sm:w-auto"
                         >
                             <Plus className="h-4 w-4 mr-2" />
@@ -168,7 +174,7 @@ export default function PasskeySettings() {
                     <div className="flex flex-col gap-5">
                         <div className="space-y-4">
                             {/* Existing passkeys list */}
-                            {loading ? (
+                            {loading && !loadFailed ? (
                                 <div className="space-y-3">
                                     {Array.from({ length: 2 }).map((_, i) => (
                                         <div
@@ -186,6 +192,14 @@ export default function PasskeySettings() {
                                         </div>
                                     ))}
                                 </div>
+                            ) : loadFailed ? (
+                                <LoadErrorNotice
+                                    data-testid="passkeys-load-error"
+                                    message="We couldn't load your passkeys."
+                                    role="status"
+                                    retrying={loading}
+                                    onRetry={() => { void loadPasskeys(); }}
+                                />
                             ) : passkeys.length === 0 ? (
                                 <div className="flex flex-col items-center justify-center py-3 w-full">
                                     <Key className="h-8 w-8 mx-auto mb-2 text-[var(--tailwind-colors-slate-400)]" />

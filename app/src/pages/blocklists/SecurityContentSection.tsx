@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { ShieldCheck, ShieldAlert } from "lucide-react";
 import type { ModelBlocklist } from "@/api/client/api";
 import { formatUpdatedRelative } from "./MainContentSection";
+import { contentUpdatedAt, staleInfo } from "./staleness";
 
 interface SecurityContentSectionProps {
     blocklists: ModelBlocklist[];
@@ -148,13 +149,16 @@ export default function SecurityContentSection({
                                         )}
                                         {regularItems.map((bl) => {
                                             const isEnabled = enabledBlocklists.includes(bl.blocklist_id);
+                                            const { stale, since } = staleInfo(bl);
                                             return (
                                                 <BlocklistCard
                                                     key={bl.blocklist_id}
                                                     title={bl.name}
                                                     description={bl.description}
                                                     entries={bl.entries}
-                                                    updated={formatUpdatedRelative(bl.last_modified)}
+                                                    updated={formatUpdatedRelative(contentUpdatedAt(bl))}
+                                                    stale={stale}
+                                                    staleSince={since}
                                                     onSwitchChange={(checked) => onToggle(bl.blocklist_id, checked)}
                                                     switchChecked={isEnabled}
                                                     switchDisabled={updating === bl.blocklist_id || restricted}

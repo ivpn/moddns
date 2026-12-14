@@ -13,12 +13,21 @@ import type {
 import api from "@/api/api";
 import type { ApiWebAuthnRegisterBeginRequest, ApiWebAuthnLoginBeginRequest, RequestsWebAuthnReauthBeginRequestPurposeEnum } from "@/api/client";
 import axios from "axios";
-import type { IdentityVerification } from "@/components/dialogs/VerifyIdentityFields";
+import { identityRefusalMessage } from "@/lib/authToasts";
 
 /** Shared shape for WebAuthn errors with name, message, and optional Axios-like response */
 interface WebAuthnError extends Error {
   response?: { status?: number; data?: { error?: string; message?: string } };
 }
+
+const TOO_MANY_REQUESTS = "Too many requests. Please try again in a moment.";
+
+/** The message for a 429: the API's refused identity check in plain words, otherwise a generic one. */
+const tooManyRequestsMessage = (err: WebAuthnError): string =>
+  identityRefusalMessage(err.response?.data?.error) ?? TOO_MANY_REQUESTS;
+
+/** The API's error text, with a refused identity check in plain words. */
+const apiErrorMessage = (apiErr: string): string => identityRefusalMessage(apiErr) ?? apiErr;
 
 /**
  * Utility functions for WebAuthn passkey operations using SimpleWebAuthn
@@ -71,7 +80,7 @@ export async function registerPasskey(email: string, subid: string): Promise<voi
     // Handle 429 rate limiting errors
     if (axios.isAxiosError(err)) {
       if (err.response?.status === 429) {
-        throw new Error("Too many requests. Please try again in a moment.");
+        throw new Error(tooManyRequestsMessage(webauthnErr));
       }
     }
 
@@ -156,8 +165,7 @@ export async function authenticateWithPasskey(
           }
           throw new Error("Maximum number of active sessions reached. Please log out from other devices or wait for sessions to expire.");
         }
-        // General 429 error
-        throw new Error("Too many requests. Please try again in a moment.");
+        throw new Error(tooManyRequestsMessage(webauthnErr));
       }
     }
 
@@ -180,29 +188,16 @@ export async function authenticateWithPasskey(
 const ALREADY_HOLDS_PASSKEY =
   "This device or password manager already has a passkey for your account (passkeys sync across your devices). To add another one, use a different authenticator, such as a security key.";
 
-/** Request body and MFA header arguments carrying a completed identity verification. */
-function verificationRequest(verification: IdentityVerification) {
-  const body = verification.reauthToken
-    ? { reauth_token: verification.reauthToken }
-    : { current_password: verification.currentPassword };
-  const mfa: [string?, string[]?] = verification.otp ? [verification.otp, ['totp']] : [];
-  return { body, mfa };
+/** Delete a passkey with a reauth token issued for passkey_delete. */
+export async function deletePasskey(id: string, reauthToken: string): Promise<void> {
+  await api.Client.authApi.apiV1WebauthnPasskeyIdDelete(id, { reauth_token: reauthToken });
 }
 
 /**
- * Delete a passkey after the owner has verified with the current password (plus 2FA code)
- * or a passkey reauth token for passkey_delete.
+ * Add a new passkey to an authenticated user's account. `reauthToken` returns a token issued
+ * for passkey_add; a refused request throws an Error with the API's message.
  */
-export async function deletePasskey(id: string, verification: IdentityVerification): Promise<void> {
-  const { body, mfa } = verificationRequest(verification);
-  await api.Client.authApi.apiV1WebauthnPasskeyIdDelete(id, body, ...mfa);
-}
-
-/**
- * Add a new passkey to an authenticated user's account, after the owner has verified
- * with the current password (plus 2FA code) or a passkey reauth token for passkey_add.
- */
-export async function addPasskeyToAccount(verification: IdentityVerification): Promise<void> {
+export async function addPasskeyToAccount(reauthToken: () => Promise<string>): Promise<void> {
   try {
     // Check WebAuthn support
     if (!browserSupportsWebAuthn()) {
@@ -210,8 +205,7 @@ export async function addPasskeyToAccount(verification: IdentityVerification): P
     }
 
     // Begin WebAuthn add passkey process
-    const { body, mfa } = verificationRequest(verification);
-    const beginResponse = await api.Client.authApi.apiV1WebauthnPasskeyAddBeginPost(body, ...mfa);
+    const beginResponse = await api.Client.authApi.apiV1WebauthnPasskeyAddBeginPost({ reauth_token: await reauthToken() });
     
     const options = beginResponse.data;
 
@@ -255,7 +249,7 @@ export async function addPasskeyToAccount(verification: IdentityVerification): P
     // Handle 429 rate limiting errors
     if (axios.isAxiosError(err)) {
       if (err.response?.status === 429) {
-        throw new Error("Too many requests. Please try again in a moment.");
+        throw new Error(tooManyRequestsMessage(webauthnErr));
       }
     }
 
@@ -266,7 +260,7 @@ export async function addPasskeyToAccount(verification: IdentityVerification): P
     } else if (webauthnErr.name === 'NotSupportedError') {
       throw new Error("Passkey addition is not supported on this device");
     } else if (webauthnErr.response?.data?.error) {
-      throw new Error(webauthnErr.response.data.error);
+      throw Object.assign(new Error(apiErrorMessage(webauthnErr.response.data.error)), { cause: err });
     } else if (webauthnErr.message) {
       throw err;
     } else {
@@ -319,7 +313,7 @@ async function beginReauthForPurpose(purpose: RequestsWebAuthnReauthBeginRequest
       throw new Error('Passkey verification was cancelled or timed out.');
     }
     if (webauthnErr.response?.data?.error) {
-      throw new Error(webauthnErr.response.data.error);
+      throw new Error(apiErrorMessage(webauthnErr.response.data.error));
     }
     throw new Error(webauthnErr.message || 'Passkey reauthentication failed.');
   }
@@ -372,6 +366,38 @@ export async function beginPasskeyAddReauth(): Promise<string> {
  */
 export async function beginPasskeyDeleteReauth(): Promise<string> {
   return beginReauthForPurpose('passkey_delete');
+}
+
+/**
+ * Begin and finish passkey-based reauthentication for regenerating the 2FA backup codes.
+ * Returns a short-lived reauth token consumed by the regenerate request, which also carries a 2FA code.
+ */
+export async function beginBackupCodesRegenerateReauth(): Promise<string> {
+  return beginReauthForPurpose('backup_codes_regenerate');
+}
+
+/**
+ * Begin and finish passkey-based reauthentication for signing out the other sessions.
+ * Returns a short-lived reauth token consumed by the sessions request.
+ */
+export async function beginSessionsDeleteReauth(): Promise<string> {
+  return beginReauthForPurpose('sessions_delete');
+}
+
+/**
+ * Begin and finish passkey-based reauthentication for turning 2FA on.
+ * Returns a short-lived reauth token consumed by the request that starts set-up.
+ */
+export async function beginTotpEnableReauth(): Promise<string> {
+  return beginReauthForPurpose('totp_enable');
+}
+
+/**
+ * Begin and finish passkey-based reauthentication for turning 2FA off.
+ * Returns a short-lived reauth token consumed by the disable request, which also carries a 2FA code.
+ */
+export async function beginTotpDisableReauth(): Promise<string> {
+  return beginReauthForPurpose('totp_disable');
 }
 
 /**

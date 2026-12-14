@@ -40,6 +40,12 @@ func TestIsAlwaysAllowed(t *testing.T) {
 		{"POST", "/api/v1/verify/reset-password", true},
 		{"POST", "/api/v1/accounts/reset-password", true},
 		{"GET", "/api/v1/webauthn/passkeys", true},
+		// Issuing a reauth token, by password or passkey (specRef: subscription-lifecycle-enforcement.md, always allowed)
+		{"POST", "/api/v1/accounts/reauth", true},
+		{"POST", "/api/v1/webauthn/passkey/reauth/begin", true},
+		{"POST", "/api/v1/webauthn/passkey/reauth/finish", true},
+		{"POST", "/api/v1/accounts/reauth/extra", false},
+		{"POST", "/api/v1/webauthn/passkey/reauth/other", false},
 		// Consent withdrawal and erasure (specRef: api-endpoint-behaviour.md J3, J52, G27)
 		{"DELETE", "/api/v1/profiles/abc123/logs", true},
 		{"DELETE", "/api/v1/profiles/abc123/statistics", true},
@@ -92,12 +98,10 @@ func TestIsLimitedAccessAllowed(t *testing.T) {
 		{"GET", "/api/v1/profiles/abc123/statistics", true},
 		{"GET", "/api/v1/blocklists", true},
 		{"GET", "/api/v1/services", true},
-		// GET /webauthn/passkeys moved to alwaysAllowed — not tested here
+		// GET /webauthn/passkeys and passkey reauth are always allowed - tested in TestIsAlwaysAllowed
 		{"POST", "/api/v1/webauthn/passkey/add/begin", true},
 		{"POST", "/api/v1/webauthn/passkey/add/finish", true},
 		{"DELETE", "/api/v1/webauthn/passkey/abc123", true},
-		{"POST", "/api/v1/webauthn/passkey/reauth/begin", true},
-		{"POST", "/api/v1/webauthn/passkey/reauth/finish", true},
 		{"PATCH", "/api/v1/accounts", true},
 		{"POST", "/api/v1/accounts/mfa/totp/enable", true},
 		{"POST", "/api/v1/accounts/mfa/totp/enable/confirm", true},
@@ -199,6 +203,30 @@ func TestSubscriptionGuardAllowsConsentWithdrawalInEveryState(t *testing.T) {
 					assert.Contains(t, string(body), `"status":"`+string(status)+`"`)
 				}
 			}
+		})
+	}
+}
+
+// specRef: subscription-lifecycle-enforcement.md (always allowed) - a reauth token can be issued in every
+// state, while the operation it is for stays behind the guard.
+func TestSubscriptionGuardIssuesReauthTokensInEveryState(t *testing.T) {
+	for _, status := range []model.SubscriptionStatus{model.StatusLimitedAccess, model.StatusInactive, model.StatusPendingDelete} {
+		t.Run(string(status), func(t *testing.T) {
+			sub := subscriptionIn(status)
+			require.Equal(t, status, sub.GetStatus())
+			app := guardApp(sub)
+			for _, path := range []string{"/api/v1/accounts/reauth", "/api/v1/webauthn/passkey/reauth/begin", "/api/v1/webauthn/passkey/reauth/finish"} {
+				resp, err := app.Test(httptest.NewRequest("POST", path, nil))
+				require.NoError(t, err)
+				assert.Equal(t, fiber.StatusOK, resp.StatusCode, path)
+			}
+			want := fiber.StatusForbidden
+			if status == model.StatusLimitedAccess {
+				want = fiber.StatusOK
+			}
+			resp, err := app.Test(httptest.NewRequest("POST", "/api/v1/accounts/mfa/totp/disable", nil))
+			require.NoError(t, err)
+			assert.Equal(t, want, resp.StatusCode, "the 2FA change itself")
 		})
 	}
 }

@@ -9,6 +9,7 @@
     "kind": "general",
     "intensity": ["comprehensive", "restrictive"],
     "tags": ["adguard", "comprehensive"],
-    "schedule": "@hourly"
+    "schedule": "@hourly",
+    "stale_after_days": 30
   }
 ]

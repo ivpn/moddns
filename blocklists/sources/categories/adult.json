@@ -10,7 +10,8 @@
     "category": "adult",
     "intensity": ["comprehensive"],
     "tags": ["category", "adult", "hagezi"],
-    "schedule": "22 * * * *"
+    "schedule": "22 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "blp_porn",
@@ -22,7 +23,8 @@
     "kind": "category",
     "category": "adult",
     "tags": ["category", "adult", "blp"],
-    "schedule": "25 * * * *"
+    "schedule": "25 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "oisd_nsfw",
@@ -35,6 +37,7 @@
     "category": "adult",
     "intensity": ["comprehensive"],
     "tags": ["category", "adult", "oisd"],
-    "schedule": "0 5 * * *"
+    "schedule": "0 5 * * *",
+    "stale_after_days": 30
   }
 ]

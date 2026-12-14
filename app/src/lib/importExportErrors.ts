@@ -6,8 +6,12 @@
  * arrives as a Blob and must be read before calling here — see useProfileExport.
  */
 
+import { identityRefusalMessage } from '@/lib/authToasts';
+
 /** Human-readable message for an import (or export) failure. */
 export function importErrorMessage(status?: number, serverError?: string): string {
+    const refusal = identityRefusalMessage(serverError);
+    if (refusal) return refusal;
     switch (status) {
         case 413:
             return 'That file is too large to import.';
@@ -28,11 +32,12 @@ export function importErrorMessage(status?: number, serverError?: string): strin
 }
 
 /**
- * Return true when a server error string looks like a reauth / password
+ * Return true when a server error string looks like a reauth / password / 2FA
  * failure rather than a generic data-validation 400.
  */
 export function isReauthError(serverError?: string): boolean {
     if (!serverError) return false;
     const lower = serverError.toLowerCase();
-    return lower.includes('password') || lower.includes('reauth') || lower.includes('token');
+    return lower.includes('password') || lower.includes('reauth') || lower.includes('token')
+        || lower.includes('2fa') || lower.includes('totp');
 }

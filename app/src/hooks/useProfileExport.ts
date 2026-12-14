@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { toast } from 'sonner';
 import API from '@/api/api';
+import { reauthErrorMessage } from '@/lib/reauth';
 import type { RequestsExportRequest, RequestsExportRequestScopeEnum } from '@/api/client/api';
 
 export type ExportScope = 'all' | 'selected';
@@ -8,10 +9,8 @@ export type ExportScope = 'all' | 'selected';
 export interface ExportProfilesInput {
   scope: ExportScope;
   profileIds?: string[];
-  currentPassword?: string;
-  reauthToken?: string;
-  /** 6-digit TOTP code — forwarded only when password method is used and 2FA is enabled. */
-  otp?: string;
+  /** Returns the reauth token for profile_export (see useIdentityVerification). */
+  reauthToken: () => Promise<string>;
 }
 
 export function useProfileExport(): {
@@ -26,18 +25,10 @@ export function useProfileExport(): {
       const body: RequestsExportRequest = {
         scope: input.scope as RequestsExportRequestScopeEnum,
         ...(input.profileIds !== undefined && { profile_ids: input.profileIds }),
-        ...(input.currentPassword !== undefined && { current_password: input.currentPassword }),
-        ...(input.reauthToken !== undefined && { reauth_token: input.reauthToken }),
+        reauth_token: await input.reauthToken(),
       };
 
-      // Forward OTP as x-mfa-code header only when password method is active and a code is provided.
-      // Passkey reauth already satisfies the second factor — no OTP needed in that path.
-      const axiosOptions: import('axios').RawAxiosRequestConfig = { responseType: 'blob' };
-      if (input.currentPassword !== undefined && input.otp) {
-        axiosOptions.headers = { 'x-mfa-code': input.otp };
-      }
-
-      const response = await API.Client.profilesApi.apiV1ProfilesExportPost(body, axiosOptions);
+      const response = await API.Client.profilesApi.apiV1ProfilesExportPost(body, { responseType: 'blob' });
 
       const blob = response.data instanceof Blob
         ? response.data
@@ -74,7 +65,7 @@ export function useProfileExport(): {
         // Non-JSON blob — fall through to the generic message
       }
 
-      toast.error(serverMessage ?? 'Export failed. Please try again.');
+      toast.error(reauthErrorMessage(error, 'Export failed. Please try again.', serverMessage));
       throw error;
     } finally {
       setIsExporting(false);

@@ -19,8 +19,8 @@ type SubscriptionProvider interface {
 // NewSubscriptionGuard returns middleware that enforces API access rules based
 // on subscription lifecycle status. Routes are classified into three tiers:
 //
-//   - alwaysAllowed: accessible in any subscription state (auth, logout, delete account, resync, export,
-//     turning data collection off and deleting stored statistics and logs)
+//   - alwaysAllowed: accessible in any subscription state (auth, reauth tokens, logout, delete account,
+//     resync, export, turning data collection off and deleting stored statistics and logs)
 //   - limitedAllowed: accessible during Active, GracePeriod, AND LimitedAccess (read-only views, account mgmt)
 //   - everything else: blocked during LimitedAccess, Inactive, and PendingDelete (mutations to profiles, rules, blocklists)
 //
@@ -84,6 +84,11 @@ func isAlwaysAllowed(method, path string) bool {
 		// Subscription view + resync
 		{method: "GET", prefix: "/api/v1/sub", exact: true},
 		{method: "PUT", prefix: "/api/v1/sub/update"},
+		// Reauth tokens, by password or passkey: deletion and export need one in every state, and
+		// a token only works for an operation this guard lets through.
+		{method: "POST", prefix: "/api/v1/accounts/reauth", exact: true},
+		{method: "POST", prefix: "/api/v1/webauthn/passkey/reauth/begin", exact: true},
+		{method: "POST", prefix: "/api/v1/webauthn/passkey/reauth/finish", exact: true},
 		// Logout
 		{method: "POST", prefix: "/api/v1/accounts/logout"},
 		// View own account
@@ -156,8 +161,6 @@ func isLimitedAccessAllowed(method, path string) bool {
 		// Passkey management (GET passkeys moved to alwaysAllowed)
 		{method: "POST", prefix: "/api/v1/webauthn/passkey/add/"},
 		{method: "DELETE", prefix: "/api/v1/webauthn/passkey/"},
-		// Reauth
-		{method: "POST", prefix: "/api/v1/webauthn/passkey/reauth/"},
 		// Account management
 		{method: "PATCH", prefix: "/api/v1/accounts", exact: true},
 		// 2FA

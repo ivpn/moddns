@@ -8,6 +8,7 @@
         "syntax": "domains",
         "tags": ["balanced"],
         "schedule": "@hourly",
+        "stale_after_days": 30,
         "default": true
     }
 ]

@@ -35,4 +35,14 @@ describe('formatUpdatedRelative', () => {
         mockedFormatDistanceToNow.mockReturnValue('3 hours ago');
         expect(formatUpdatedRelative('2024-01-01T00:00:00Z')).toBe('3 hours ago');
     });
+
+    it('shortens "less than a minute ago" to "just now" so it fits a card footer', () => {
+        mockedFormatDistanceToNow.mockReturnValue('less than a minute ago');
+        expect(formatUpdatedRelative('2024-01-01T00:00:00Z')).toBe('just now');
+    });
+
+    it('shows a date slightly in the future (client clock behind) as "just now"', () => {
+        mockedFormatDistanceToNow.mockReturnValue('in less than a minute');
+        expect(formatUpdatedRelative(new Date(Date.now() + 30_000).toISOString())).toBe('just now');
+    });
 });

@@ -9,7 +9,8 @@
     "kind": "category",
     "category": "fraud",
     "tags": ["category", "fraud", "blp"],
-    "schedule": "1 * * * *"
+    "schedule": "1 * * * *",
+    "stale_after_days": 30
   },
   {
     "blocklist_id": "blp_scam",
@@ -21,6 +22,7 @@
     "kind": "category",
     "category": "fraud",
     "tags": ["category", "fraud", "blp"],
-    "schedule": "9 * * * *"
+    "schedule": "9 * * * *",
+    "stale_after_days": 30
   }
 ]
