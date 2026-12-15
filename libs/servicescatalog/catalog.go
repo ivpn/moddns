@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 )
@@ -18,6 +20,9 @@ import (
 // the alias once no profile references it. Aliases carry no domains or ASNs of
 // their own — they are pure lookup keys.
 //
+// Warning is an optional short plain-text caution shown next to the service in
+// the UI, for services whose blocking reaches far beyond their own products.
+//
 // YAML schema:
 // services:
 //   - id: google
@@ -26,6 +31,7 @@ import (
 //     asns: [15169]
 //     domains: [google.com, youtube.com]
 //     aliases: [google-legacy]
+//     warning: Blocks many third-party websites.
 type Service struct {
 	ID      string   `json:"id" yaml:"id"`
 	Name    string   `json:"name" yaml:"name"`
@@ -33,7 +39,11 @@ type Service struct {
 	ASNs    []uint   `json:"asns" yaml:"asns"`
 	Domains []string `json:"domains,omitempty" yaml:"domains"`
 	Aliases []string `json:"aliases,omitempty" yaml:"aliases,omitempty"`
+	Warning string   `json:"warning,omitempty" yaml:"warning,omitempty"`
 }
+
+// MaxWarningLength caps Service.Warning in characters (runes) so it fits a tooltip.
+const MaxWarningLength = 200
 
 type Catalog struct {
 	Services []Service `json:"services" yaml:"services"`
@@ -77,6 +87,9 @@ func LoadFromFile(path string) (*Catalog, error) {
 	if err := yaml.Unmarshal(b, &cat); err != nil {
 		return nil, err
 	}
+	for i := range cat.Services {
+		cat.Services[i].Warning = strings.TrimSpace(cat.Services[i].Warning)
+	}
 	if err := Validate(&cat); err != nil {
 		return nil, err
 	}
@@ -100,6 +113,9 @@ func Validate(cat *Catalog) error {
 			return fmt.Errorf("duplicate service id: %q", svc.ID)
 		}
 		seen[svc.ID] = struct{}{}
+		if err := validateWarning(svc.Warning); err != nil {
+			return fmt.Errorf("services[%d] (%s): %w", i, svc.ID, err)
+		}
 		// Aliases share the ID namespace so FindByID stays unambiguous, but they
 		// carry no domains and are therefore skipped by the domain-uniqueness check.
 		for _, a := range svc.Aliases {
@@ -126,6 +142,40 @@ func Validate(cat *Catalog) error {
 		}
 	}
 	return nil
+}
+
+func validateWarning(w string) error {
+	if w == "" {
+		return nil
+	}
+	if !utf8.ValidString(w) {
+		return fmt.Errorf("warning must be valid UTF-8")
+	}
+	if strings.TrimSpace(w) != w {
+		return fmt.Errorf("warning must not have leading or trailing whitespace")
+	}
+	if n := utf8.RuneCountInString(w); n > MaxWarningLength {
+		return fmt.Errorf("warning must be at most %d characters, got %d", MaxWarningLength, n)
+	}
+	for _, r := range w {
+		if !isDisplayableRune(r) {
+			return fmt.Errorf("warning must contain only visible text and spaces, found U+%04X", r)
+		}
+	}
+	return nil
+}
+
+// isDisplayableRune rejects control (Cc), format (Cf, e.g. bidi overrides and
+// zero-width characters), line and paragraph separators (Zl, Zp), private-use
+// (Co) and unassigned (Cn) code points.
+func isDisplayableRune(r rune) bool {
+	switch {
+	case unicode.IsControl(r), unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Co):
+		return false
+	case !unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S, unicode.Zs):
+		return false // unassigned (Cn) or surrogate
+	}
+	return true
 }
 
 func (c *Catalog) FindByID(id string) (Service, bool) {

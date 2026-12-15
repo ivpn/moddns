@@ -1,6 +1,8 @@
 import React from "react";
+import { AlertTriangle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
+import { Tooltip } from "@/components/ui/tooltip";
 
 interface ServiceCardProps {
     name: string;
@@ -9,6 +11,7 @@ interface ServiceCardProps {
     asnsTitle?: string;
     logoSrc?: string;
     logoAlt?: string;
+    warning?: string;
     onSwitchChange?: (checked: boolean) => void;
     switchChecked?: boolean;
     switchDisabled?: boolean;
@@ -21,6 +24,7 @@ const ServiceCard: React.FC<ServiceCardProps> = ({
     asnsTitle,
     logoSrc,
     logoAlt,
+    warning,
     onSwitchChange,
     switchChecked,
     switchDisabled,
@@ -46,6 +50,18 @@ const ServiceCard: React.FC<ServiceCardProps> = ({
                             <div className="text-tailwind-colors-slate-50 font-semibold text-base leading-tight truncate break-words">
                                 {name}
                             </div>
+                            {warning ? (
+                                <Tooltip content={warning} side="top" align="center">
+                                    <button
+                                        type="button"
+                                        data-testid="service-warning"
+                                        aria-label={`${name} warning: ${warning}`}
+                                        className="shrink-0 mt-0.5 rounded-sm text-amber-600 dark:text-amber-400 cursor-help focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tailwind-colors-rdns-600)]"
+                                    >
+                                        <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                                    </button>
+                                </Tooltip>
+                            ) : null}
                         </div>
                         <Switch
                             checked={switchChecked}

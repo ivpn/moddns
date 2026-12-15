@@ -77,21 +77,19 @@ func (l *Loader) Reload() error {
 	return nil
 }
 
+// Get returns the last successfully loaded catalog. A failed reload leaves it
+// in service; only the reload ticker retries, so Get never touches the file.
 func (l *Loader) Get() (*servicescatalog.Catalog, error) {
 	if l == nil {
 		return nil, nil
 	}
 	l.mu.RLock()
-	cat := l.catalog
-	err := l.lastErr
-	l.mu.RUnlock()
-	if cat != nil && err == nil {
-		return cat, nil
-	}
-	if err := l.Reload(); err != nil {
-		return nil, err
-	}
-	l.mu.RLock()
 	defer l.mu.RUnlock()
-	return l.catalog, l.lastErr
+	if l.catalog == nil {
+		if l.lastErr != nil {
+			return nil, l.lastErr
+		}
+		return nil, errors.New("services catalog not loaded")
+	}
+	return l.catalog, nil
 }

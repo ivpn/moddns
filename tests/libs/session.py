@@ -80,6 +80,15 @@ class ProfileSession:
             p.api_client.default_headers["Cookie"] = self.cookie
             yield p
 
+    @contextmanager
+    def services_api(self) -> Iterator[Any]:
+        """Cookie-authenticated ServicesApi (services catalog)."""
+        api_conf = api_config.Configuration(host=self.config.DNS_API_ADDR)
+        with client.ApiClient(api_conf) as api_client:
+            s = api.ServicesApi(api_client)
+            s.api_client.default_headers["Cookie"] = self.cookie
+            yield s
+
     # ------------------------------------------------------------------
     # Profile management
     # ------------------------------------------------------------------
