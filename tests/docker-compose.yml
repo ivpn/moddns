@@ -129,7 +129,7 @@ services:
       - ./config/blocklists.env
 
   sdns:
-    image: c1982/sdns:1.6.0
+    image: c1982/sdns:1.9.2
     command: ["-c", "/sdns.conf"]
     # restart: always # most probably unbound CI failures are caused by this line
     networks:
@@ -141,7 +141,7 @@ services:
       - ./config/testhosts.txt:/testhosts.txt:ro
 
   knot:
-    image: cznic/knot-resolver:v6.4.0
+    image: cznic/knot-resolver:v6.5.1
     networks:
       dnsnetwork:
         ipv4_address: 10.5.0.6

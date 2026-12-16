@@ -1,6 +1,6 @@
 services:
   recursor_knot:
-    image: cznic/knot-resolver:v6.4.0
+    image: cznic/knot-resolver:v6.5.1
     restart: always
     networks:
       dnsnetwork:
