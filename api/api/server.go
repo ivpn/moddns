@@ -3,14 +3,12 @@ package api
 import (
 	"bytes"
 	"context"
-	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/compress"
 	"github.com/gofiber/fiber/v2/middleware/healthcheck"
 	"github.com/gofiber/fiber/v2/middleware/helmet"
-	"github.com/gofiber/fiber/v2/middleware/logger"
 	"github.com/gofiber/fiber/v2/middleware/requestid"
 	"github.com/gofiber/swagger"
 	"github.com/ivpn/dns/api/cache"
@@ -128,12 +126,7 @@ func (s *APIServer) setupMiddlewares() {
 	s.App.Use(compress.New(compress.Config{Level: compress.LevelBestSpeed}))
 	s.App.Use(requestid.New())
 	s.App.Use(middleware.RequestLogger())
-	s.App.Use(logger.New(logger.Config{
-		Next: func(c *fiber.Ctx) bool {
-			return c.Response().StatusCode() == fiber.StatusOK &&
-				strings.HasPrefix(c.Path(), "/health/")
-		},
-	}))
+	s.App.Use(newAccessLogger(accessLogOutput))
 	s.App.Use(helmet.New(helmet.Config{
 		HSTSMaxAge:            31536000,
 		HSTSPreloadEnabled:    true,
