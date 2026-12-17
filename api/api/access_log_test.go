@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"sort"
@@ -52,6 +53,12 @@ func TestAccessLog_Rule(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		switch c.Query("via") {
+		case "fiber-error":
+			return fiber.NewError(status, "test")
+		case "plain-error":
+			return errors.New("test")
+		}
 		return c.SendStatus(status)
 	}
 
@@ -81,6 +88,33 @@ func TestAccessLog_Rule(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, tc.status, resp.StatusCode)
 				assertAccessLogged(t, &out, tc.status, tc.logged, tc.specRef)
+			})
+		}
+
+		// The handler returns an error and Fiber's ErrorHandler sets the status
+		// after the handler, inside the logger's chain.
+		returned := []struct {
+			via    string
+			status int
+		}{
+			{"fiber-error", fiber.StatusBadRequest},
+			{"fiber-error", fiber.StatusTooManyRequests},
+			{"fiber-error", fiber.StatusInternalServerError},
+			{"fiber-error", fiber.StatusServiceUnavailable},
+			{"plain-error", fiber.StatusInternalServerError},
+		}
+		for _, tc := range returned {
+			t.Run(fmt.Sprintf("%s %s %d", path, tc.via, tc.status), func(t *testing.T) {
+				var out bytes.Buffer
+				app := fiber.New()
+				app.Use(newAccessLogger(&out))
+				app.Get(path, statusRoute)
+
+				target := fmt.Sprintf("%s?status=%d&via=%s", path, tc.status, tc.via)
+				resp, err := app.Test(httptest.NewRequest(fiber.MethodGet, target, nil))
+				require.NoError(t, err)
+				require.Equal(t, tc.status, resp.StatusCode)
+				assertAccessLogged(t, &out, tc.status, true, "logging-behaviour.md E2")
 			})
 		}
 
