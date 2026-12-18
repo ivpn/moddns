@@ -16,7 +16,8 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestIPFilter_BlockWinsOnConflict_CustomRules_ASN(t *testing.T) {
+// specRef: Z19 - the same ASN in both lists is a tie, and a tie goes to Allow.
+func TestIPFilter_TieGoesToAllow_CustomRules_ASN(t *testing.T) {
 	const profileID = "test-profile-asn"
 	const allowASN = uint(15169)
 
@@ -53,7 +54,7 @@ func TestIPFilter_BlockWinsOnConflict_CustomRules_ASN(t *testing.T) {
 
 	err := ipFilter.Execute(context.Background(), reqCtx, dnsCtx)
 	assert.NoError(t, err)
-	assert.Equal(t, model.StatusBlocked, reqCtx.FilterResult.Status)
+	assert.Equal(t, model.StatusProcessed, reqCtx.FilterResult.Status)
 	assert.Contains(t, reqCtx.FilterResult.Reasons, filterreasons.CustomRules)
 }
 

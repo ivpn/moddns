@@ -106,3 +106,32 @@ func BenchmarkDomainMatching(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkFilterCustomRulesConflict covers a block that no longer ends the
+// scan early: every rule is visited to find the most specific match.
+func BenchmarkFilterCustomRulesConflict(b *testing.B) {
+	for _, size := range []int{100, 1000} {
+		b.Run(fmt.Sprintf("Deny_With_Exception_%d", size), func(b *testing.B) {
+			hashes, rulesMap := setupTestData(size)
+			last := hashes[len(hashes)-1]
+			rulesMap[last] = map[string]string{"value": "*.ok.example.com", "action": ACTION_ALLOW, "syntax": "domain"}
+
+			msg := new(dns.Msg)
+			msg.SetQuestion("img.ok.example.com.", dns.TypeA)
+			dnsCtx := &proxy.DNSContext{Req: msg}
+			reqCtx := &requestcontext.RequestContext{
+				ProfileId:   "test-profile",
+				CustomRules: orderedRules(hashes, rulesMap),
+				Logger:      logging.NewFactory(zerolog.Disabled).ForProfile("test-profile", true),
+			}
+			filterManager := &DomainFilter{Cache: &mocks.Cache{}}
+
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				result, err := filterManager.filterCustomRules(context.Background(), reqCtx, dnsCtx)
+				require.NoError(b, err)
+				require.Equal(b, "allow", string(result.Decision))
+			}
+		})
+	}
+}

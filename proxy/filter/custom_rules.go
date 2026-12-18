@@ -23,6 +23,53 @@ const (
 	WILDCARD     = "*"
 )
 
+// Specificity ranks for custom-rule precedence (proxy-filtering-behaviour.md
+// Section J). A higher rank wins; within the wildcard and keyword ranks the
+// pattern's literal (non-'*') character count is added, so a longer suffix or
+// keyword is the more specific rule. Every literal of a matching pattern
+// consumes a character of the query name (at most 255 octets, RFC 1035
+// §2.3.4), so literal counts stay far below rankStep.
+const (
+	rankNone        = -1
+	rankStep        = 1 << 12
+	rankWildcard    = 1 * rankStep // "*.root" or "*root" covering a longer name, "base.*"
+	rankKeyword     = 2 * rankStep // "*frag*" and other free-form wildcards
+	rankNamesDomain = 3 * rankStep // exact pattern, or "*.root" queried as root
+
+	rankASN = 1
+	rankIP  = 2
+)
+
+// precedence tracks the most specific matching Allow and Block rule of one
+// name or address. A tie goes to Allow.
+type precedence struct {
+	allow, block int
+}
+
+func newPrecedence() precedence {
+	return precedence{allow: rankNone, block: rankNone}
+}
+
+func (p *precedence) add(action string, rank int) {
+	switch action {
+	case ACTION_ALLOW:
+		p.allow = max(p.allow, rank)
+	case ACTION_BLOCK:
+		p.block = max(p.block, rank)
+	}
+}
+
+func (p precedence) decision() model.Decision {
+	switch {
+	case p.allow != rankNone && p.allow >= p.block:
+		return model.DecisionAllow
+	case p.block != rankNone:
+		return model.DecisionBlock
+	default:
+		return model.DecisionNone
+	}
+}
+
 // matchDomain checks if the domain matches the pattern, handling wildcards
 // and special domain formats used in custom rules.
 //
@@ -39,11 +86,16 @@ func (f *DomainFilter) matchDomain(domain, pattern string) bool {
 // matchDomainPattern is the phase-independent core of matchDomain; patternCache
 // caches compiled regexes for wildcard patterns that need the regex fallback.
 func matchDomainPattern(patternCache *sync.Map, domain, pattern string) bool {
-	domain = strings.ToLower(domain)
+	return domainMatchRank(patternCache, strings.ToLower(domain), pattern) != rankNone
+}
+
+// domainMatchRank returns how specifically pattern matches domain, or rankNone
+// when it does not match. domain must already be lowercase (RFC 4343).
+func domainMatchRank(patternCache *sync.Map, domain, pattern string) int {
 	pattern = strings.ToLower(pattern)
 
 	if pattern == "" {
-		return false
+		return rankNone
 	}
 
 	// Support ".example.com" syntax by treating it as "*.example.com".
@@ -53,40 +105,60 @@ func matchDomainPattern(patternCache *sync.Map, domain, pattern string) bool {
 
 	// No wildcard => exact match only.
 	if !strings.Contains(pattern, WILDCARD) {
-		return domain == pattern
+		if domain == pattern {
+			return rankNamesDomain
+		}
+		return rankNone
 	}
 
-	// Special handling for patterns like "*.example.com" (and the ".example.com"
-	// equivalent above): they should match the root domain and any subdomain.
+	literals := len(pattern) - strings.Count(pattern, WILDCARD)
+
+	// "*.example.com" (and the ".example.com" equivalent above) matches the
+	// root domain and any subdomain.
 	if strings.HasPrefix(pattern, "*.") && !strings.Contains(pattern[2:], WILDCARD) {
-		root := pattern[2:]
-		if domain == root {
-			return true
+		if domain == pattern[2:] {
+			return rankNamesDomain
 		}
-		if strings.HasSuffix(domain, "."+root) {
-			return true
+		if strings.HasSuffix(domain, pattern[1:]) {
+			return rankWildcard + literals
 		}
-		return false
+		return rankNone
 	}
 
 	// Fast path for suffix wildcard like "example.*"; matches base plus any TLD
 	// but not the bare base and not subdomains of the base.
 	if strings.HasSuffix(pattern, ".*") {
-		base := strings.TrimSuffix(pattern, ".*")
+		base := pattern[:len(pattern)-2]
 		if base == "" || strings.Contains(base, WILDCARD) {
-			return false
+			return rankNone
 		}
-		return strings.HasPrefix(domain, base+".")
+		if len(domain) > len(base) && domain[len(base)] == '.' && strings.HasPrefix(domain, base) {
+			return rankWildcard + literals
+		}
+		return rankNone
+	}
+
+	// "*example.com": a single leading wildcard anchors a suffix, like "*.root"
+	// without the label boundary.
+	if strings.HasPrefix(pattern, WILDCARD) && strings.Count(pattern, WILDCARD) == 1 {
+		suffix := pattern[1:]
+		if domain == suffix {
+			return rankNamesDomain
+		}
+		if strings.HasSuffix(domain, suffix) {
+			return rankWildcard + literals
+		}
+		return rankNone
 	}
 
 	// Fast path for contains wildcard like "*example*" when the only wildcards
 	// are the leading and trailing asterisks.
 	if strings.HasPrefix(pattern, WILDCARD) && strings.HasSuffix(pattern, WILDCARD) && strings.Count(pattern, WILDCARD) == 2 {
 		needle := pattern[1 : len(pattern)-1]
-		if needle == "" {
-			return false
+		if needle == "" || !strings.Contains(domain, needle) {
+			return rankNone
 		}
-		return strings.Contains(domain, needle)
+		return rankKeyword + literals
 	}
 
 	// For all other wildcard patterns, fall back to regex-based matching.
@@ -98,58 +170,79 @@ func matchDomainPattern(patternCache *sync.Map, domain, pattern string) bool {
 		compiled, err := regexp.Compile(regexPattern)
 		if err != nil {
 			log.Error().Err(err).Str("pattern", pattern).Msg("Error compiling pattern")
-			return false
+			return rankNone
 		}
 		patternCache.Store(pattern, compiled)
 		re = compiled
 	}
-	return re.MatchString(domain)
+	if !re.MatchString(domain) {
+		return rankNone
+	}
+	return rankKeyword + literals
 }
 
-// filterCustomRules checks if the domain is allowed or blocked by custom rules; method is executed before the DNS request is sent.
+// filterCustomRules decides the query name against the profile's custom rules
+// before the DNS request is sent: the most specific matching rule wins, a tie
+// goes to Allow (spec Section J).
 func (f *DomainFilter) filterCustomRules(ctx context.Context, reqCtx *requestcontext.RequestContext, dctx *proxy.DNSContext) (*model.StageResult, error) {
 	defer sentry.Recover()
 
 	question := dctx.Req.Question[0].Name
 	fqdn, _ := strings.CutSuffix(question, ".")
+	fqdn = strings.ToLower(fqdn)
 
 	result := &model.StageResult{Decision: model.DecisionNone, Tier: TierCustomRules}
-	allowMatched := false
+	p := newPrecedence()
+	var allowPattern, blockPattern string
 
 	for _, hash := range reqCtx.CustomRules {
-		if f.matchDomain(fqdn, hash["value"]) {
-			switch hash["action"] {
-			case ACTION_BLOCK:
-				e := reqCtx.Logger.Debug().
-					Str("reason", filterreasons.CustomRules).
-					Str("protocol", string(dctx.Proto)).
-					Str("qtype", dns.TypeToString[dctx.Req.Question[0].Qtype])
-				reqCtx.MaybeDomain(e, "pattern", hash["value"])
-				reqCtx.AddDomain(e, question).Msg("Domain blocked")
-				result.Decision = model.DecisionBlock
-				result.Reasons = append(result.Reasons, filterreasons.CustomRules)
-				return result, nil
-
-			case ACTION_ALLOW:
-				e := reqCtx.Logger.Debug().
-					Str("reason", filterreasons.CustomRules)
-				reqCtx.MaybeDomain(e, "pattern", hash["value"])
-				reqCtx.AddDomain(e, question).Msg("Domain allowed")
-				allowMatched = true
+		rank := domainMatchRank(&f.patternCache, fqdn, hash["value"])
+		if rank == rankNone {
+			continue
+		}
+		switch hash["action"] {
+		case ACTION_ALLOW:
+			if rank > p.allow {
+				allowPattern = hash["value"]
 			}
+		case ACTION_BLOCK:
+			if rank > p.block {
+				blockPattern = hash["value"]
+			}
+		}
+		p.add(hash["action"], rank)
+		// Nothing outranks an Allow that names the domain, and ties go to Allow.
+		if p.allow == rankNamesDomain {
+			break
 		}
 	}
 
-	if allowMatched {
+	switch p.decision() {
+	case model.DecisionAllow:
+		e := reqCtx.Logger.Debug().
+			Str("reason", filterreasons.CustomRules)
+		reqCtx.MaybeDomain(e, "pattern", allowPattern)
+		reqCtx.AddDomain(e, question).Msg("Domain allowed")
 		result.Decision = model.DecisionAllow
 		result.Reasons = append(result.Reasons, filterreasons.CustomRules)
-		return result, nil
+	case model.DecisionBlock:
+		e := reqCtx.Logger.Debug().
+			Str("reason", filterreasons.CustomRules).
+			Str("protocol", string(dctx.Proto)).
+			Str("qtype", dns.TypeToString[dctx.Req.Question[0].Qtype])
+		reqCtx.MaybeDomain(e, "pattern", blockPattern)
+		reqCtx.AddDomain(e, question).Msg("Domain blocked")
+		result.Decision = model.DecisionBlock
+		result.Reasons = append(result.Reasons, filterreasons.CustomRules)
 	}
 
 	return result, nil
 }
 
-// filterCustomRules checks if the IP address is allowed or blocked by custom rules; method is executed after the DNS request is sent.
+// filterCustomRules decides the answer against the profile's IP and ASN custom
+// rules after the DNS request is sent. Each address is decided on its own (an
+// IP rule outranks an ASN rule, a tie goes to Allow); any blocked address
+// blocks the answer (spec Section J).
 func (f *IPFilter) filterCustomRules(ctx context.Context, reqCtx *requestcontext.RequestContext, dctx *proxy.DNSContext) (*model.StageResult, error) {
 	defer sentry.Recover()
 
@@ -162,38 +255,59 @@ func (f *IPFilter) filterCustomRules(ctx context.Context, reqCtx *requestcontext
 	}
 
 	ips := extractIPsFromAnswer(dctx.Res.Answer)
-	for _, hash := range reqCtx.CustomRules {
-		syntax, ok := hash["syntax"]
-		if !ok || syntax == "" {
-			log.Debug().Msg("Old custom rule detected, syntax is empty")
-			continue
-		}
+	if len(ips) == 0 {
+		return result, nil
+	}
 
+	type asnRule struct {
+		asn    uint
+		action string
+	}
+	var ipRules []map[string]string
+	var asnRules []asnRule
+	for _, hash := range reqCtx.CustomRules {
+		syntax := hash["syntax"]
 		switch {
+		case syntax == "":
+			log.Debug().Msg("Old custom rule detected, syntax is empty")
 		case strings.Contains(syntax, "ip"):
-			for _, ip := range ips {
-				allow, block := f.matchIPRule(reqCtx, ip, hash)
-				allowMatched = allowMatched || allow
-				blockMatched = blockMatched || block
-			}
-		case syntax == "asn":
-			if f.ASNLookup == nil {
-				continue
-			}
+			ipRules = append(ipRules, hash)
+		case syntax == "asn" && f.ASNLookup != nil:
 			ruleASN, ok := parseCustomRuleASN(hash["value"])
 			if !ok {
 				log.Debug().Str("value", hash["value"]).Msg("Invalid ASN custom rule value")
 				continue
 			}
-			for _, ip := range ips {
-				allow, block := f.matchASNRule(ip, ruleASN, hash["action"])
-				allowMatched = allowMatched || allow
-				blockMatched = blockMatched || block
-			}
-		default:
-			continue
+			asnRules = append(asnRules, asnRule{asn: ruleASN, action: hash["action"]})
 		}
+	}
+	if len(ipRules) == 0 && len(asnRules) == 0 {
+		return result, nil
+	}
 
+	for _, ip := range ips {
+		p := newPrecedence()
+		for _, hash := range ipRules {
+			if f.matchIPRule(reqCtx, ip, hash) {
+				p.add(hash["action"], rankIP)
+			}
+		}
+		if len(asnRules) > 0 {
+			if asn := f.lookupASN(ip); asn != 0 {
+				for _, r := range asnRules {
+					if r.asn == asn {
+						log.Debug().Str("reason", filterreasons.CustomRules).Uint("asn", asn).Str("action", r.action).Msg("ASN matched custom rule")
+						p.add(r.action, rankASN)
+					}
+				}
+			}
+		}
+		switch p.decision() {
+		case model.DecisionBlock:
+			blockMatched = true
+		case model.DecisionAllow:
+			allowMatched = true
+		}
 	}
 
 	if blockMatched {
@@ -231,52 +345,31 @@ func parseCustomRuleASN(value string) (uint, bool) {
 	return uint(parsed), true
 }
 
-func (f *IPFilter) matchASNRule(ip net.IP, ruleASN uint, action string) (allow bool, block bool) {
+// lookupASN returns the ASN of ip, or 0 when it is unknown.
+func (f *IPFilter) lookupASN(ip net.IP) uint {
 	if ip == nil {
-		return false, false
+		return 0
 	}
-
 	asn, err := f.ASNLookup.ASN(ip)
-	if err != nil || asn == 0 {
-		return false, false
+	if err != nil {
+		return 0
 	}
-	if asn != ruleASN {
-		return false, false
-	}
-
-	switch action {
-	case ACTION_BLOCK:
-		log.Debug().Str("reason", filterreasons.CustomRules).Uint("asn", asn).Msg("Blocked ASN")
-		return false, true
-	case ACTION_ALLOW:
-		log.Debug().Str("reason", filterreasons.CustomRules).Uint("asn", asn).Msg("Allowing ASN")
-		return true, false
-	default:
-		return false, false
-	}
+	return asn
 }
 
-func (f *IPFilter) matchIPRule(reqCtx *requestcontext.RequestContext, ip net.IP, hash map[string]string) (allow bool, block bool) {
-	if ip == nil {
-		return false, false
+// matchIPRule reports whether hash is an IP rule for ip.
+func (f *IPFilter) matchIPRule(reqCtx *requestcontext.RequestContext, ip net.IP, hash map[string]string) bool {
+	if ip == nil || !ip.Equal(net.ParseIP(hash["value"])) {
+		return false
 	}
-	if !ip.Equal(net.ParseIP(hash["value"])) {
-		return false, false
-	}
-
-	// Answer IPs are DNS response content — gated like domains.
 	switch hash["action"] {
-	case ACTION_BLOCK:
-		e := reqCtx.Logger.Debug().Str("reason", filterreasons.CustomRules)
-		reqCtx.MaybeDomain(e, "pattern", hash["value"])
-		reqCtx.MaybeDomain(e, "ip", ip.String()).Msg("Blocked IP")
-		return false, true
-	case ACTION_ALLOW:
-		e := reqCtx.Logger.Debug().Str("reason", filterreasons.CustomRules)
-		reqCtx.MaybeDomain(e, "pattern", hash["value"])
-		reqCtx.MaybeDomain(e, "ip", ip.String()).Msg("Allowing IP")
-		return true, false
+	case ACTION_BLOCK, ACTION_ALLOW:
 	default:
-		return false, false
+		return false
 	}
+	// Answer IPs are DNS response content - gated like domains.
+	e := reqCtx.Logger.Debug().Str("reason", filterreasons.CustomRules).Str("action", hash["action"])
+	reqCtx.MaybeDomain(e, "pattern", hash["value"])
+	reqCtx.MaybeDomain(e, "ip", ip.String()).Msg("IP matched custom rule")
+	return true
 }

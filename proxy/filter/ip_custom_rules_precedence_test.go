@@ -15,7 +15,8 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestIPFilter_BlockWinsOnConflict_CustomRules_IP(t *testing.T) {
+// specRef: Z18 - different addresses: any blocked address blocks the answer.
+func TestIPFilter_AnyBlockedAddressBlocks_CustomRules_IP(t *testing.T) {
 	const profileID = "test-profile"
 
 	allowIP := "1.1.1.1"
@@ -56,6 +57,5 @@ func TestIPFilter_BlockWinsOnConflict_CustomRules_IP(t *testing.T) {
 	err := ipFilter.Execute(context.Background(), reqCtx, dnsCtx)
 	assert.NoError(t, err)
 
-	// When both allow and block custom rules match within a single response, block wins.
 	assert.Equal(t, model.StatusBlocked, reqCtx.FilterResult.Status)
 }
