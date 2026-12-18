@@ -26,7 +26,7 @@ const ACTION_LABEL: Record<QuickRuleAction, string> = {
 
 const ACTION_HELPER: Record<QuickRuleAction, string> = {
     denylist: "Blocks the domain and its matching subdomains for the selected profile.",
-    allowlist: "Overrides blocklists and always allows the domain when resolving.",
+    allowlist: "Overrides blocklists and allows the domain, unless a more specific denylist rule matches.",
 };
 
 const ACTION_SEQUENCE: QuickRuleAction[] = ["denylist", "allowlist"];

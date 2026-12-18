@@ -122,7 +122,7 @@ function FAQSection({ title, children, globalToggleSignal, globalToggleState }: 
     );
 }
 
-const FAQ_LAST_UPDATED = 'December 2, 2026';
+const FAQ_LAST_UPDATED = 'December 17, 2026';
 
 // The base stylesheet colours every <a>; only an important utility overrides it.
 const LINK_CLASS = "!underline !text-[var(--tailwind-colors-rdns-600)] hover:!text-[var(--tailwind-colors-rdns-700)]";
@@ -291,14 +291,16 @@ export default function FAQ(): JSX.Element {
 
     const rulePrecedenceInfo = (
         <div className="space-y-2">
-            <p>When multiple rules could apply, modDNS uses a simple precedence model:</p>
+            <p>When several rules match the same request, modDNS decides like this:</p>
             <ul className="list-disc pl-5 space-y-1">
-                <li><strong>Allowlist wins over blocking.</strong> If an allowlist entry matches, the request is allowed even if it would otherwise be blocked.</li>
-                <li><strong>Otherwise, blocking applies.</strong> If there is no allow match but a denylist/service/blocklist match exists, the request is blocked.</li>
+                <li><strong>Custom rules beat blocklists and services.</strong> An allowlist entry unblocks a request that a blocklist or a blocked service would stop.</li>
+                <li><strong>If an allowlist and a denylist rule both match, the more specific rule wins.</strong> A rule for the exact domain beats a keyword rule like <code className="bg-[var(--shadcn-ui-app-muted)] text-[var(--shadcn-ui-app-foreground)] px-2 py-0.5 rounded text-sm font-mono border border-[var(--shadcn-ui-app-border)]">*ads*</code>, which beats a wildcard for a parent domain like <code className="bg-[var(--shadcn-ui-app-muted)] text-[var(--shadcn-ui-app-foreground)] px-2 py-0.5 rounded text-sm font-mono border border-[var(--shadcn-ui-app-border)]">*.example.com</code>. Between two rules of the same kind, the longer one wins. If both are equally specific, the allowlist wins. Rule order and groups do not matter.</li>
+                <li><strong>IP address rules beat ASN rules.</strong> Among IP and ASN rules, if any IP address in an answer is blocked, the whole answer is blocked. A matching domain allowlist entry still allows it.</li>
+                <li><strong>A domain blocked by name stays blocked.</strong> If a denylist domain rule or a blocklist blocks a domain, IP and ASN allowlist entries cannot unblock it, because the domain is never resolved.</li>
                 <li><strong>Otherwise, the default rule applies</strong> (your profile's Default rule setting).</li>
             </ul>
-            <p>This applies consistently whether the match comes from domains, IP addresses, or ASNs.</p>
-        </div >
+            <p>For example, with <code className="bg-[var(--shadcn-ui-app-muted)] text-[var(--shadcn-ui-app-foreground)] px-2 py-0.5 rounded text-sm font-mono border border-[var(--shadcn-ui-app-border)]">*.example.com</code> on your denylist and <code className="bg-[var(--shadcn-ui-app-muted)] text-[var(--shadcn-ui-app-foreground)] px-2 py-0.5 rounded text-sm font-mono border border-[var(--shadcn-ui-app-border)]">ok.example.com</code> on your allowlist, <code className="bg-[var(--shadcn-ui-app-muted)] text-[var(--shadcn-ui-app-foreground)] px-2 py-0.5 rounded text-sm font-mono border border-[var(--shadcn-ui-app-border)]">ok.example.com</code> is allowed and everything else under <code className="bg-[var(--shadcn-ui-app-muted)] text-[var(--shadcn-ui-app-foreground)] px-2 py-0.5 rounded text-sm font-mono border border-[var(--shadcn-ui-app-border)]">example.com</code> is blocked.</p>
+        </div>
     );
 
     const wildcardRules = (
