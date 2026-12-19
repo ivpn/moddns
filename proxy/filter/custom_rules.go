@@ -77,7 +77,7 @@ func (p precedence) decision() model.Decision {
 //   - "ads.com"      => matches only ads.com
 //   - "*.ads.com"    => matches ads.com and all its subdomains
 //   - ".ads.com"     => treated as "*.ads.com" (same as above)
-//   - "ads.*"        => matches ads.<any TLD>, but not the bare "ads" and not subdomains (e.g. sub.ads.com)
+//   - "ads.*"        => matches any name starting with "ads." (ads.com, ads.example.com), but not the bare "ads" and not sub.ads.com
 //   - "*ads*"        => matches any domain containing "ads" as a substring
 func (f *DomainFilter) matchDomain(domain, pattern string) bool {
 	return matchDomainPattern(&f.patternCache, domain, pattern)
@@ -125,8 +125,8 @@ func domainMatchRank(patternCache *sync.Map, domain, pattern string) int {
 		return rankNone
 	}
 
-	// Fast path for suffix wildcard like "example.*"; matches base plus any TLD
-	// but not the bare base and not subdomains of the base.
+	// Fast path for "example.*": matches any name starting with "example.",
+	// but not the bare base and not names where it is a later label.
 	if strings.HasSuffix(pattern, ".*") {
 		base := pattern[:len(pattern)-2]
 		if base == "" || strings.Contains(base, WILDCARD) {
