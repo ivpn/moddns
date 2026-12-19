@@ -27,7 +27,7 @@ export default function ProfileManagementSection({ profiles }: ProfileManagement
         {
             title: "Default rule",
             description:
-                "Set the how to handle DNS queries that do not match any rules set.",
+                "Set how to handle queries for domains that no blocklist, service or domain rule matches. With Block, only domains on your allowlist are resolved.",
             options: [
                 { value: "block", label: "Block", icon: "octagon-x" as const },
                 { value: "allow", label: "Allow", icon: "check" as const },
