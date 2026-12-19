@@ -84,7 +84,8 @@ func TestFilterCustomRules(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name:             "Multiple rules - first match wins",
+			// specRef: Z7 - the same name in both lists is a tie, and a tie goes to Allow.
+			name:             "Same name in both lists - tie goes to allow",
 			profileID:        "test-profile",
 			domain:           "multi.example.com",
 			customRuleHashes: []string{"hash1", "hash2"},
@@ -99,7 +100,7 @@ func TestFilterCustomRules(t *testing.T) {
 				},
 			},
 			expectedFltrResult: &model.StageResult{
-				Decision: model.DecisionBlock,
+				Decision: model.DecisionAllow,
 				Tier:     TierCustomRules,
 				Reasons:  []string{filterreasons.CustomRules},
 			},
@@ -451,7 +452,8 @@ func TestIPFilter_FilterCustomRules_ASN_Table(t *testing.T) {
 			wantHasReason: false,
 		},
 		{
-			name:             "block wins when allow and block both match",
+			// specRef: Z19
+			name:             "same ASN in both lists - tie goes to allow",
 			customRuleHashes: []string{"hash_allow_asn", "hash_block_asn"},
 			customRules: map[string]map[string]string{
 				"hash_allow_asn": {"action": ACTION_ALLOW, "value": "AS15169", "syntax": "asn"},
@@ -465,7 +467,7 @@ func TestIPFilter_FilterCustomRules_ASN_Table(t *testing.T) {
 			dnsCtx: makeDNSCtx(t, []dns.RR{
 				&dns.A{Hdr: dns.RR_Header{Name: "example.com.", Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60}, A: net.ParseIP("1.1.1.1")},
 			}),
-			wantDecision:  model.DecisionBlock,
+			wantDecision:  model.DecisionAllow,
 			wantHasReason: true,
 		},
 		{

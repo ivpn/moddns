@@ -481,7 +481,7 @@ export default function MainContentSection({ profiles = [] }: Omit<MainContentSe
                                     description={
                                         <>
                                             <div>
-                                                Custom rules take precedence over blocklists and other settings. You can add domains, IP addresses, or ASNs (e.g. AS15169). Subdomains of custom rules entries are included by default (*.domain) - you can change this in <span
+                                                Domain entries on your allowlist take precedence over blocklists, services and the Default rule, unless a more specific denylist domain entry matches. IP address and ASN entries apply after a domain resolves. You can add domains, IP addresses, or ASNs (e.g. AS15169). Subdomains of custom rules entries are included by default (*.domain) - you can change this in <span
                                                     className="underline cursor-pointer"
                                                     onClick={() => navigate("/settings")}
                                                 >

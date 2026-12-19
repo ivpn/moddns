@@ -341,10 +341,9 @@ func TestMatchIPRule(t *testing.T) {
 				Logger:    loggerFactory.ForProfile("test-profile", true),
 			}
 
-			allow, block := fm.matchIPRule(reqCtx, tt.ip, tt.hash)
+			matched := fm.matchIPRule(reqCtx, tt.ip, tt.hash)
 
-			assert.Equal(t, tt.expectAllow, allow, "allow mismatch")
-			assert.Equal(t, tt.expectBlock, block, "block mismatch")
+			assert.Equal(t, tt.expectAllow || tt.expectBlock, matched, "match mismatch")
 		})
 	}
 }

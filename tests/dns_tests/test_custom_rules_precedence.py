@@ -4,13 +4,23 @@ from dns.rdatatype import A
 from libs.constants import (
     BLOCKLISTED_DOMAIN,
     BLOCKLISTED_SUBDOMAIN,
+    RESOLVABLE_TEST_DOMAIN,
+    RESOLVABLE_TEST_IP,
 )
 from libs.dns_lib import (
+    answer_ip_is,
     assert_blocked,
     assert_not_blocked,
     is_blocked,
     is_resolved,
 )
+from libs.profile_helpers import SVC_GOOGLE_DOMAIN, SVC_GOOGLE_IP
+
+# RFC 2606 reserved zone, in no blocklist. Its subdomains do not exist, so an
+# allowed query answers NXDOMAIN; only the 0.0.0.0 sentinel means blocked.
+SPEC_ZONE = "example.org"
+# Blocked only by the barrier rule each specificity test adds last.
+BARRIER_DOMAIN = "barrier.example.net"
 
 
 class TestCustomRulesPrecedence:
@@ -435,3 +445,202 @@ class TestCustomRulesPrecedence:
         assert (
             profile.settings.privacy.custom_rules_subdomains_rule == "include"
         ), "custom_rules_subdomains_rule should be 'include' after toggling back"
+
+
+async def _settle(user, profile_id):
+    """Add a block rule for BARRIER_DOMAIN and poll until the proxy applies it.
+
+    Redis replication is ordered and the proxy reads all of a profile's custom
+    rules in one batch, so once the barrier is visible every earlier rule is too.
+    That lets a test assert an "allowed" outcome with a single query.
+    """
+    user.add_rule(profile_id, "block", BARRIER_DOMAIN)
+    resp = await user.wait_for(profile_id, BARRIER_DOMAIN, A, is_blocked)
+    assert_blocked(resp, BARRIER_DOMAIN)
+
+
+class TestCustomRuleSpecificity:
+    """Section J of proxy-filtering-behaviour.md: when an Allowlist and a
+    Denylist rule both match, the most specific rule wins and a tie goes to
+    Allow. Rules are added through the API in Include mode unless a test says
+    otherwise, so a typed ``ok.example.org`` is stored as ``*.ok.example.org``.
+    """
+
+    @pytest.mark.asyncio
+    async def test_exception_allow_beats_parent_wildcard_block(self, user):
+        """specRef: Z1 - deny-with-exception: block *.example.org, allow
+        *.ok.example.org; ok.example.org is allowed (the allow names the domain).
+
+        The exception is created before the broad block so neither creation
+        order nor "first match wins" can produce the expected result.
+        """
+        pid = user.new_profile("z1_deny_with_exception")
+        user.add_rule(pid, "allow", f"ok.{SPEC_ZONE}")
+        user.add_rule(pid, "block", f"*.{SPEC_ZONE}")
+        await _settle(user, pid)
+
+        resp = await user.resolve(pid, f"ok.{SPEC_ZONE}", A)
+        assert_not_blocked(resp, f"ok.{SPEC_ZONE}")
+
+    @pytest.mark.asyncio
+    async def test_longer_wildcard_suffix_wins(self, user):
+        """specRef: Z2 - block *.example.org, allow *.ok.example.org;
+        x.ok.example.org is allowed (longer suffix is the narrower wildcard)."""
+        pid = user.new_profile("z2_longer_suffix")
+        user.add_rule(pid, "block", f"*.{SPEC_ZONE}")
+        user.add_rule(pid, "allow", f"*.ok.{SPEC_ZONE}")
+        await _settle(user, pid)
+
+        resp = await user.resolve(pid, f"x.ok.{SPEC_ZONE}", A)
+        assert_not_blocked(resp, f"x.ok.{SPEC_ZONE}")
+
+    @pytest.mark.asyncio
+    async def test_exception_does_not_widen(self, user):
+        """specRef: Z3 - block *.example.org, allow *.ok.example.org;
+        other.example.org is still blocked (only the block matches)."""
+        pid = user.new_profile("z3_exception_not_wider")
+        user.add_rule(pid, "allow", f"ok.{SPEC_ZONE}")
+        user.add_rule(pid, "block", f"*.{SPEC_ZONE}")
+        await _settle(user, pid)
+
+        resp = await user.wait_for(pid, f"other.{SPEC_ZONE}", A, is_blocked)
+        assert_blocked(resp, f"other.{SPEC_ZONE}")
+
+    @pytest.mark.asyncio
+    async def test_exception_block_beats_parent_wildcard_allow(self, user):
+        """specRef: Z4 - allow-with-exception: allow *.example.org, block
+        *.ads.example.org; ads.example.org is blocked."""
+        pid = user.new_profile("z4_allow_with_exception")
+        user.add_rule(pid, "allow", f"*.{SPEC_ZONE}")
+        user.add_rule(pid, "block", f"ads.{SPEC_ZONE}")
+        await _settle(user, pid)
+
+        resp = await user.wait_for(pid, f"ads.{SPEC_ZONE}", A, is_blocked)
+        assert_blocked(resp, f"ads.{SPEC_ZONE}")
+
+    @pytest.mark.asyncio
+    async def test_equally_specific_rules_tie_goes_to_allow(self, user):
+        """specRef: Z7 - a rank-3 tie goes to Allow: in Exact mode, block
+        ok.example.org and allow *.ok.example.org both name ok.example.org.
+
+        The literal Z6/Z7 rows (the same stored value in both lists) cannot be
+        created through the API, which rejects a value already on the profile
+        whatever its action, so this is the tie the API can produce.
+        """
+        pid = user.new_profile("z7_tie_allow")
+        user.patch_setting(
+            pid, "/settings/privacy/custom_rules_subdomains_rule", "exact"
+        )
+        user.add_rule(pid, "block", f"ok.{SPEC_ZONE}")
+        user.add_rule(pid, "allow", f"*.ok.{SPEC_ZONE}")
+        await _settle(user, pid)
+
+        resp = await user.resolve(pid, f"ok.{SPEC_ZONE}", A)
+        assert_not_blocked(resp, f"ok.{SPEC_ZONE}")
+
+    @pytest.mark.asyncio
+    async def test_nested_wildcard_block_beats_parent_allow(self, user):
+        """specRef: Z9 - allow *.example.org, block *.cdn.example.org;
+        img.cdn.example.org is blocked (16 > 12 literal characters)."""
+        pid = user.new_profile("z9_nested_block")
+        user.add_rule(pid, "block", f"*.cdn.{SPEC_ZONE}")
+        user.add_rule(pid, "allow", f"*.{SPEC_ZONE}")
+        await _settle(user, pid)
+
+        resp = await user.wait_for(pid, f"img.cdn.{SPEC_ZONE}", A, is_blocked)
+        assert_blocked(resp, f"img.cdn.{SPEC_ZONE}")
+
+    @pytest.mark.asyncio
+    async def test_nested_wildcard_allow_beats_parent_block(self, user):
+        """specRef: Z10 - block *.example.org, allow *.cdn.example.org;
+        img.cdn.example.org is allowed (16 > 12 literal characters)."""
+        pid = user.new_profile("z10_nested_allow")
+        user.add_rule(pid, "block", f"*.{SPEC_ZONE}")
+        user.add_rule(pid, "allow", f"*.cdn.{SPEC_ZONE}")
+        await _settle(user, pid)
+
+        resp = await user.resolve(pid, f"img.cdn.{SPEC_ZONE}", A)
+        assert_not_blocked(resp, f"img.cdn.{SPEC_ZONE}")
+
+    @pytest.mark.asyncio
+    async def test_keyword_block_beats_parent_wildcard_allow(self, user):
+        """specRef: Z11 - allow *.example.org, block *ads*; ads.example.org is
+        blocked (a keyword outranks a covering wildcard)."""
+        pid = user.new_profile("z11_keyword_beats_wildcard")
+        user.add_rule(pid, "allow", f"*.{SPEC_ZONE}")
+        user.add_rule(pid, "block", "*ads*")
+        await _settle(user, pid)
+
+        resp = await user.wait_for(pid, f"ads.{SPEC_ZONE}", A, is_blocked)
+        assert_blocked(resp, f"ads.{SPEC_ZONE}")
+
+    @pytest.mark.asyncio
+    async def test_named_domain_allow_beats_keyword_block(self, user):
+        """specRef: Z12 - block *ads*, allow ads.example.org (stored
+        *.ads.example.org in Include mode); ads.example.org is allowed because
+        the allow names the domain."""
+        pid = user.new_profile("z12_named_beats_keyword")
+        user.add_rule(pid, "block", "*ads*")
+        user.add_rule(pid, "allow", f"ads.{SPEC_ZONE}")
+        await _settle(user, pid)
+
+        resp = await user.resolve(pid, f"ads.{SPEC_ZONE}", A)
+        assert_not_blocked(resp, f"ads.{SPEC_ZONE}")
+
+    @pytest.mark.asyncio
+    async def test_ip_allow_beats_asn_block(self, user):
+        """specRef: Z16 - block AS15169, allow IP 8.8.8.8; an answer of
+        8.8.8.8 is allowed (an IP rule outranks an ASN rule)."""
+        pid = user.new_profile("z16_ip_beats_asn")
+        user.add_rule(pid, "allow", SVC_GOOGLE_IP)
+        user.add_rule(pid, "block", "AS15169")
+        await _settle(user, pid)
+
+        resp = await user.wait_for(
+            pid, SVC_GOOGLE_DOMAIN, A, answer_ip_is(SVC_GOOGLE_IP)
+        )
+        assert_not_blocked(resp, SVC_GOOGLE_DOMAIN)
+        assert answer_ip_is(SVC_GOOGLE_IP)(resp), (
+            f"{SVC_GOOGLE_DOMAIN} should resolve to {SVC_GOOGLE_IP}"
+        )
+
+    @pytest.mark.asyncio
+    async def test_ip_block_beats_asn_allow(self, user):
+        """specRef: Z17 - allow AS15169, block IP 8.8.8.8; an answer of
+        8.8.8.8 is blocked (an IP rule outranks an ASN rule)."""
+        pid = user.new_profile("z17_ip_block_beats_asn")
+        user.add_rule(pid, "allow", "AS15169")
+        user.add_rule(pid, "block", SVC_GOOGLE_IP)
+        await _settle(user, pid)
+
+        resp = await user.wait_for(pid, SVC_GOOGLE_DOMAIN, A, is_blocked)
+        assert_blocked(resp, SVC_GOOGLE_DOMAIN)
+
+    @pytest.mark.asyncio
+    async def test_domain_allow_beats_ip_block_across_phases(self, user):
+        """specRef: Z22 - domain allow test.com (stored *.test.com), IP block
+        of its answer; the name resolves because a domain-phase Allow overrides
+        an IP-phase Block (specificity is never compared across phases)."""
+        pid = user.new_profile("z22_cross_phase_allow")
+        user.add_rule(pid, "allow", RESOLVABLE_TEST_DOMAIN)
+        user.add_rule(pid, "block", RESOLVABLE_TEST_IP)
+        await _settle(user, pid)
+
+        resp = await user.wait_for(
+            pid, RESOLVABLE_TEST_DOMAIN, A, answer_ip_is(RESOLVABLE_TEST_IP)
+        )
+        assert answer_ip_is(RESOLVABLE_TEST_IP)(resp), (
+            f"{RESOLVABLE_TEST_DOMAIN} should resolve to {RESOLVABLE_TEST_IP}"
+        )
+
+    @pytest.mark.asyncio
+    async def test_domain_block_is_final_over_ip_allow(self, user):
+        """specRef: Z23 - domain block *.test.com, IP allow of its answer;
+        test.com stays blocked because the IP phase never runs."""
+        pid = user.new_profile("z23_domain_block_final")
+        user.add_rule(pid, "allow", RESOLVABLE_TEST_IP)
+        user.add_rule(pid, "block", f"*.{RESOLVABLE_TEST_DOMAIN}")
+        await _settle(user, pid)
+
+        resp = await user.wait_for(pid, RESOLVABLE_TEST_DOMAIN, A, is_blocked)
+        assert_blocked(resp, RESOLVABLE_TEST_DOMAIN)
