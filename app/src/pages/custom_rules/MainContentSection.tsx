@@ -481,7 +481,7 @@ export default function MainContentSection({ profiles = [] }: Omit<MainContentSe
                                     description={
                                         <>
                                             <div>
-                                                Domains on your allowlist override blocklists, blocked services and the Default rule. If the domain you query matches both your allowlist and your denylist, the denylist wins. You can add domains, IP addresses, or ASNs (e.g. AS15169). Subdomains of custom rules entries are included by default (*.domain) - you can change this in <span
+                                                Domain entries on your allowlist take precedence over blocklists, services and the Default rule, unless a more specific denylist domain entry matches. IP address and ASN entries apply after a domain resolves. You can add domains, IP addresses, or ASNs (e.g. AS15169). Subdomains of custom rules entries are included by default (*.domain) - you can change this in <span
                                                     className="underline cursor-pointer"
                                                     onClick={() => navigate("/settings")}
                                                 >

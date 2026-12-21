@@ -45,11 +45,10 @@ func extractCNAMETargets(answers []dns.RR, qname string) []string {
 // rules, closing the gap where a first-party QNAME hides a third-party tracker
 // behind a CNAME. Always-on; spec: proxy-filtering-behaviour.md Section F.
 //
-// The stage returns a single StageResult, so it applies the same precedence
-// internally that the aggregator applies globally: custom Allow (T200) >
-// custom Block (T200) > blocklist Block (T100). Custom rules are therefore
-// always evaluated, while blocklist lookups are skipped once a custom rule
-// has decided.
+// The stage returns a single StageResult: custom rules decide first, with the
+// custom-rule precedence of spec Section J, and blocklist lookups are skipped
+// once a custom rule has decided, because a custom result (T200) outranks a
+// blocklist Block (T100).
 func (f *IPFilter) filterCNAME(ctx context.Context, reqCtx *requestcontext.RequestContext, dctx *proxy.DNSContext) (*model.StageResult, error) {
 	defer sentry.Recover()
 
@@ -67,26 +66,30 @@ func (f *IPFilter) filterCNAME(ctx context.Context, reqCtx *requestcontext.Reque
 		return result, nil
 	}
 
+	// Each target is decided on its own; any blocked target blocks the chain
+	// (spec Section J).
 	allowMatched, blockMatched := false, false
-	for _, hash := range reqCtx.CustomRules {
-		for _, target := range targets {
-			if matchDomainPattern(&f.patternCache, target, hash["value"]) {
-				switch hash["action"] {
-				case ACTION_BLOCK:
-					blockMatched = true
-				case ACTION_ALLOW:
-					allowMatched = true
-				}
+	for _, target := range targets {
+		p := newPrecedence()
+		for _, hash := range reqCtx.CustomRules {
+			if rank := domainMatchRank(&f.patternCache, target, hash["value"]); rank != rankNone {
+				p.add(hash["action"], rank)
 			}
+		}
+		switch p.decision() {
+		case model.DecisionBlock:
+			blockMatched = true
+		case model.DecisionAllow:
+			allowMatched = true
 		}
 	}
 	if allowMatched || blockMatched {
 		result.Tier = TierCustomRules
 		result.Reasons = []string{filterreasons.CustomRules, filterreasons.CnameUncloaking}
-		if allowMatched {
-			result.Decision = model.DecisionAllow
-		} else {
+		if blockMatched {
 			result.Decision = model.DecisionBlock
+		} else {
+			result.Decision = model.DecisionAllow
 		}
 		reqCtx.Logger.Debug().
 			Str("reasons", filterreasons.CustomRules+","+filterreasons.CnameUncloaking).
