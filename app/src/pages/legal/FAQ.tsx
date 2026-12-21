@@ -122,7 +122,7 @@ function FAQSection({ title, children, globalToggleSignal, globalToggleState }: 
     );
 }
 
-const FAQ_LAST_UPDATED = 'December 2, 2026';
+const FAQ_LAST_UPDATED = 'December 18, 2026';
 
 // The base stylesheet colours every <a>; only an important utility overrides it.
 const LINK_CLASS = "!underline !text-[var(--tailwind-colors-rdns-600)] hover:!text-[var(--tailwind-colors-rdns-700)]";
@@ -247,7 +247,7 @@ export default function FAQ(): JSX.Element {
             <p>Click the 'Custom Rules' tab on the left side of the page. Two tabs are available:</p>
             <ul className="list-disc pl-5 space-y-1">
                 <li><strong>Denylist entries</strong> help block specific domains, IP addresses, or ASNs not covered by blocklists</li>
-                <li><strong>Allowlist</strong> specifies domains, IP addresses, or ASNs that should be allowed even if they appear on active blocklists</li>
+                <li><strong>Allowlist</strong> entries for domains allow them even if they appear on active blocklists. A matching denylist domain entry still blocks them, and IP address and ASN entries only lift blocks applied after a domain resolves</li>
             </ul>
             <p>Enter a domain, IP address, or ASN in the text entry field (for example <code className="bg-[var(--shadcn-ui-app-muted)] text-[var(--shadcn-ui-app-foreground)] px-2 py-0.5 rounded text-sm font-mono border border-[var(--shadcn-ui-app-border)]">AS15169</code>), then click the green '+ Add' button.</p>
         </div>
@@ -261,7 +261,7 @@ export default function FAQ(): JSX.Element {
                 <li><strong>Include</strong> (default): Plain domains are automatically expanded to include subdomains (<code className="bg-[var(--shadcn-ui-app-muted)] text-[var(--shadcn-ui-app-foreground)] px-2 py-0.5 rounded text-sm font-mono border border-[var(--shadcn-ui-app-border)]">facebook.com</code> → <code className="bg-[var(--shadcn-ui-app-muted)] text-[var(--shadcn-ui-app-foreground)] px-2 py-0.5 rounded text-sm font-mono border border-[var(--shadcn-ui-app-border)]">*.facebook.com</code>)</li>
                 <li><strong>Exact</strong>: Domains are stored exactly as entered. To include subdomains, you must explicitly use a wildcard (<code className="bg-[var(--shadcn-ui-app-muted)] text-[var(--shadcn-ui-app-foreground)] px-2 py-0.5 rounded text-sm font-mono border border-[var(--shadcn-ui-app-border)]">*.facebook.com</code>)</li>
             </ul>
-            <p>This setting only affects new rules. Existing rules are not changed when you toggle the setting. IP addresses and ASNs are not affected by this setting.</p>
+            <p>This setting applies when you add a rule or change its value. Existing rules are not changed when you toggle the setting. IP addresses and ASNs are not affected by this setting.</p>
         </div >
     );
 
@@ -285,20 +285,23 @@ export default function FAQ(): JSX.Element {
                 <li><strong>Known domains</strong> associated with the service</li>
                 <li><strong>Traffic routed via the service</strong>, based on the service's IP network ownership (ASN) when available</li>
             </ul>
-            <p>If blocking a service causes issues, you can add specific domains, IP addresses, or ASNs to your allowlist to override blocks.</p>
+            <p>If blocking a service causes issues, add the affected domains to your allowlist. IP address and ASN allowlist entries only lift blocks based on the service's network (ASN), not its known domains.</p>
         </div>
     );
 
     const rulePrecedenceInfo = (
         <div className="space-y-2">
-            <p>When multiple rules could apply, modDNS uses a simple precedence model:</p>
+            <p>When several rules match the same request, modDNS decides like this:</p>
             <ul className="list-disc pl-5 space-y-1">
-                <li><strong>Allowlist wins over blocking.</strong> If an allowlist entry matches, the request is allowed even if it would otherwise be blocked.</li>
-                <li><strong>Otherwise, blocking applies.</strong> If there is no allow match but a denylist/service/blocklist match exists, the request is blocked.</li>
+                <li><strong>Domain allowlist entries beat blocklists and services.</strong> A domain allowlist entry unblocks a domain that a blocklist or a blocked service would stop.</li>
+                <li><strong>If an allowlist and a denylist entry of the same kind match the domain you query, the denylist wins.</strong> This holds between two domain entries, and between IP address and ASN entries for the addresses in the answer. The order in which you added the rules does not matter.</li>
+                <li><strong>A domain allowlist entry for the domain you query, or for a name it points to (CNAME), beats IP and ASN denylist entries.</strong> An IP address or ASN denylist entry matching its answer does not block it.</li>
+                <li><strong>A domain blocked before it is resolved stays blocked.</strong> If a denylist domain entry, a blocklist, a blocked service or a Default rule set to block stops the domain you query, IP and ASN allowlist entries cannot unblock it, because the domain is never resolved. Blocks applied after it resolves, such as a service blocked by its network (ASN), can be lifted by a matching IP address or ASN allowlist entry, as long as no IP address or ASN denylist entry matches an address in the answer.</li>
+                <li><strong>Names reached through a CNAME follow the allowlist.</strong> After a domain resolves, modDNS also checks the names it points to (CNAMEs) against your rules and blocklists. There, any matching allowlist entry wins: one for a CNAME name, one for the domain you query, or an IP address or ASN entry matching the answer.</li>
                 <li><strong>Otherwise, the default rule applies</strong> (your profile's Default rule setting).</li>
             </ul>
-            <p>This applies consistently whether the match comes from domains, IP addresses, or ASNs.</p>
-        </div >
+            <p>For example, with <code className={CODE_CLASS}>*.example.com</code> on your denylist and <code className={CODE_CLASS}>ok.example.com</code> on your allowlist, <code className={CODE_CLASS}>ok.example.com</code> is still blocked. To keep one subdomain reachable, list the subdomains you want blocked on your denylist instead of the wildcard. While subdomains are included, a plain domain you add is saved as a wildcard too, so add the parent domain itself only with 'Subdomains in custom rules' set to Exact.</p>
+        </div>
     );
 
     const wildcardRules = (
@@ -324,7 +327,7 @@ export default function FAQ(): JSX.Element {
 
     const ipAddressRules = (
         <div className="space-y-2">
-            <p>When a domain resolves to many IP addresses, add one IP address associated with the domain, and access will be blocked.</p>
+            <p>You don't need to add them all. If any address in an answer matches an IP address on your denylist, the whole answer is blocked, unless the domain is on your allowlist. Answers can change between queries, so to block a domain reliably, add the domain itself.</p>
             <p>IP address ranges are not supported. Using a dash/hyphen/- between two IP addresses is not supported. CIDR notation is not supported.</p>
             <p>Wildcards (*) are not supported for IP addresses at the moment.</p>
         </div>
