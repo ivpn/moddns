@@ -215,6 +215,7 @@ export default function ServicesContentSection({ restricted = false }: { restric
                                         asnsLabel={asnsLabel}
                                         asnsTitle={asnsTitle}
                                         logoSrc={logoSrc}
+                                        warning={svc.warning}
                                         onSwitchChange={(checked) => handleServiceSwitch(id, checked)}
                                         switchChecked={isBlocked}
                                         switchDisabled={updating === id || !id || restricted}
